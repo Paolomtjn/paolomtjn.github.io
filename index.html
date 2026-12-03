@@ -101,6 +101,17 @@ details.card summary{font-weight:700;cursor:pointer}
 .tk-meta{flex:1;display:flex;flex-direction:column}
 .tk-act{display:flex;gap:6px}
 .tk-text{font-size:15px}
+.tk-text[readonly]{opacity:.55}
+.tk-st{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;color:var(--mute);margin:0 0 6px}
+.tk-st .link{padding:0;font-size:13px;flex:none}
+.asrst{display:flex;flex-direction:column;gap:8px;font-size:14px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--panel2)}
+.asrst[hidden]{display:none}
+.asrst .row1{display:flex;align-items:center;gap:10px}
+.asrst .dot{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--mute);border-top-color:transparent;animation:spin 1s linear infinite}
+.asrst.fail .dot{animation:none;border-color:var(--warn)}
+.asrst .pbar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.asrst .pbar i{display:block;height:100%;width:0;background:var(--ink);transition:width .3s}
+@keyframes spin{to{transform:rotate(360deg)}}
 .swrow{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
 .swrow:first-of-type{border-top:0}
 .swrow span{display:flex;flex-direction:column;font-weight:600}
@@ -254,7 +265,7 @@ const SAMPLER = capUse('sample');
 const FRAMED = window.parent !== window;
 
 const SAMPLE = "Tout le monde parle du mercato, mais personne ne regarde le vrai problème. Le milieu de terrain n'a plus de patron. Quand le match s'emballe, personne ne calme le jeu. Regardez les trois derniers matchs : on perd le ballon dans les vingt dernières minutes. Il faut une recrue à ce poste, et vite. Et vous, vous prendriez qui ? Dites-le en commentaire.";
-const DEF = { color: '#FFFFFF', size: 'moyen', pos: 0.71, upper: true, look: 'signature', cut: 'normales', motion: true, audio: true, quality: '1080', mirror: false };
+const DEF = { color: '#FFFFFF', size: 'moyen', pos: 0.71, upper: true, look: 'signature', cut: 'normales', motion: true, audio: true, quality: '1080', mirror: false, tics: true, asrm: 'precise' };
 const COLORS = [['#FFFFFF', 'Blanc'], ['#F3EAD8', 'Crème'], ['#FFD43B', 'Jaune'], ['#FF5A4F', 'Rouge'], ['#9FD3FF', 'Ciel']];
 const LOOKS = {
   aucun: { label: 'Naturel', ops: [], vig: 0, chip: 'linear-gradient(135deg,#7d8590,#c9ccd1)' },
@@ -321,7 +332,7 @@ function syll(w) {
 }
 const disp = (w, up) => {
   if (/^[\-–—]+$/.test(w)) return '';
-  let t = w.replace(/^[«"“(\[]+/, '').replace(/[»"”)\].,;:…]+$/, '');
+  let t = w.replace(/^[«"“(\[]+/, '').replace(/[»"”)\].,;:…]+$/, '').replace(/([^\s?!])([?!]+)$/, '$1\u202F$2');
   return up ? t.toLocaleUpperCase('fr') : t;
 };
 
@@ -329,11 +340,18 @@ const disp = (w, up) => {
 async function decodeMono(blob) {
   const buf = await blob.arrayBuffer();
   const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const ctx = new AC(1, 16000, 16000);
+  let ctx;
+  try { ctx = new AC(1, 16000, 16000); } catch (e) { ctx = new AC(1, 44100, 44100); }
   const ab = await new Promise((res, rej) => { const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
-  const n = ab.length, ch = ab.numberOfChannels, out = new Float32Array(n);
+  const n = ab.length, ch = ab.numberOfChannels;
+  let out = new Float32Array(n);
   for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ch; }
-  return { data: out, rate: ab.sampleRate, dur: ab.duration };
+  if (ab.sampleRate !== 16000) {
+    const r = ab.sampleRate / 16000, m = Math.floor(n / r), o = new Float32Array(m);
+    for (let i = 0; i < m; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let acc = 0; for (let j = a; j < b && j < n; j++) acc += out[j]; o[i] = acc / (b - a); }
+    out = o;
+  }
+  return { data: out, rate: 16000, dur: ab.duration };
 }
 function vad(a) {
   const hop = Math.max(1, Math.round(a.rate * 0.02)), n = Math.floor(a.data.length / hop);
@@ -422,6 +440,306 @@ function alignTake(text, segs, dur) {
     return 0;
   };
   return words.map(x => ({ w: x.w, s: map(x.ss, false), e: map(x.se, true) }));
+}
+
+/* ---------- what was actually said: Whisper on the phone, in a worker ---------- */
+const ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+const ASR_MODELS = {
+  precise: { id: 'onnx-community/whisper-small_timestamped', mb: 250 },
+  rapide: { id: 'onnx-community/whisper-base_timestamped', mb: 80 },
+};
+const ASR_V = 1;
+const ASR_SRC = `
+let pipe = null, loading = null;
+function load(post, model) {
+  if (!loading) loading = (async () => {
+    const lib = await import('${ASR_LIB}');
+    lib.env.allowLocalModels = false;
+    const files = {};
+    pipe = await lib.pipeline('automatic-speech-recognition', model, {
+      dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'wasm',
+      progress_callback: d => {
+        if (d.status !== 'progress' || !d.total) return;
+        files[d.file] = [d.loaded, d.total];
+        let l = 0, t = 0; for (const k in files) { l += files[k][0]; t += files[k][1]; }
+        post({ type: 'dl', loaded: l, total: t });
+      },
+    });
+  })();
+  return loading;
+}
+self.onmessage = async e => {
+  const m = e.data, post = x => self.postMessage(Object.assign({ id: m.id }, x));
+  try {
+    await load(post, m.model);
+    if (m.type === 'load') { post({ type: 'ready' }); return; }
+    const opts = { language: 'french', task: 'transcribe', return_timestamps: 'word', max_new_tokens: Math.min(440, Math.round(m.dur * 11) + 24) };
+    let r, seg = false;
+    try { r = await pipe(m.audio, opts); }
+    catch (err) { seg = true; r = await pipe(m.audio, Object.assign({}, opts, { return_timestamps: true })); }
+    post({ type: 'done', seg, text: r.text || '', chunks: (r.chunks || []).map(c => ({ t: c.text || '', s: c.timestamp ? c.timestamp[0] : null, e: c.timestamp ? c.timestamp[1] : null })) });
+  } catch (err) { post({ type: 'error', msg: String(err && err.message || err) }); }
+};`;
+const ASR = { w: null, st: 'idle', ready: '', dl: null, cur: null, err: '', n: 0, cbs: new Map(), job: null, note: '' };
+const asrKey = () => ASR_MODELS[S.set.asrm] ? S.set.asrm : 'precise';
+function asrStop() { try { if (ASR.w) ASR.w.terminate(); } catch (x) { /* ignore */ } ASR.w = null; ASR.ready = ''; ASR.cbs.clear(); }
+/* the page died twice while listening with the big model: this phone lacks memory, use the small one */
+if (store.get('asrTries', 0) >= 2) {
+  if (asrKey() === 'precise') { S.set.asrm = 'rapide'; saveSet(); ASR.note = 'L\'écoute précise demandait trop de mémoire à ce téléphone : je suis passé en écoute rapide.'; }
+  store.set('asrTries', 0);
+}
+function asrWorker() {
+  if (ASR.w) return ASR.w;
+  if (!window.Worker || !window.WebAssembly) throw new Error('unsupported');
+  const w = ASR.w = new Worker(URL.createObjectURL(new Blob([ASR_SRC], { type: 'text/javascript' })), { type: 'module' });
+  w.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'dl') { ASR.dl = m; asrUI(); return; }
+    const f = ASR.cbs.get(m.id); if (!f) return;
+    ASR.cbs.delete(m.id); f(m);
+  };
+  w.onerror = e => { const r = { type: 'error', msg: (e && e.message) || 'worker' }; ASR.cbs.forEach(f => f(r)); ASR.cbs.clear(); };
+  return w;
+}
+const asrCall = (msg, transfer) => new Promise(res => { const id = ++ASR.n; ASR.cbs.set(id, res); asrWorker().postMessage(Object.assign({ id }, msg), transfer || []); });
+/* only the speech goes to the model: silences squeezed to 0.4 s, windows under 28 s (no hallucinated text in the gaps) */
+function asrWindows(data, segs) {
+  const R = 16000, total = data.length / R, pad = 0.25, gap = 0.4, MAX = 28, pieces = [], wins = [];
+  let prevE = 0;
+  for (const g of segs) {
+    let s = Math.max(prevE, g.s - pad), e = Math.min(total, g.e + pad);
+    if (e - s < 0.05) continue;
+    prevE = e;
+    while (e - s > MAX) { pieces.push([s, s + MAX]); s += MAX; }
+    pieces.push([s, e]);
+  }
+  let cur = null;
+  for (const [s, e] of pieces) {
+    if (cur && cur.dur + gap + (e - s) > MAX) { wins.push(cur); cur = null; }
+    if (!cur) cur = { parts: [], map: [], dur: 0 };
+    if (cur.map.length) { cur.parts.push(gap); cur.dur += gap; }
+    cur.parts.push([s, e]); cur.map.push([cur.dur, s, e - s]); cur.dur += e - s;
+  }
+  if (cur) wins.push(cur);
+  return wins.map(w => {
+    const chunks = w.parts.map(x => typeof x === 'number' ? new Float32Array(Math.round(x * R)) : data.subarray(Math.round(x[0] * R), Math.round(x[1] * R)));
+    const audio = new Float32Array(chunks.reduce((a, c) => a + c.length, 0));
+    let k = 0; for (const c of chunks) { audio.set(c, k); k += c.length; }
+    return { audio, map: w.map, dur: w.dur };
+  });
+}
+const asrBack = (map, t) => { let m = map[0]; for (const x of map) if (x[0] <= t + 1e-6) m = x; return m[1] + clamp(t - m[0], 0, m[2]); };
+function asrWords(r, win) {
+  const out = [];
+  if (r.seg) {
+    for (const c of r.chunks) {
+      const s = c.s == null ? 0 : c.s, e = c.e == null ? win.dur : c.e;
+      alignTake(c.t.trim(), [{ s, e: Math.max(e, s + 0.2) }], win.dur).forEach(w => out.push({ w: w.w, s0: w.s, e0: w.e }));
+    }
+  } else {
+    for (const c of r.chunks) {
+      const t = c.t || '';
+      if (!t.trim()) continue;
+      const s0 = c.s == null ? (out.length ? out[out.length - 1].e0 : 0) : c.s, e0 = c.e == null ? s0 + 0.3 : c.e;
+      if (out.length && !/^\s/.test(t)) { const l = out[out.length - 1]; l.w += t.trim(); l.e0 = Math.max(l.e0, e0); continue; }
+      out.push({ w: t.trim(), s0, e0 });
+    }
+  }
+  return out.map(x => {
+    const s = asrBack(win.map, x.s0), e = Math.max(s + 0.05, Math.min(asrBack(win.map, x.e0), s + 1.5));
+    return { w: x.w, s: Math.round(s * 1000) / 1000, e: Math.round(e * 1000) / 1000 };
+  });
+}
+const JUNK = /amara\.?org|sous-titres? réalisés?|sous-titrage (st|société|fr)|merci d'avoir regardé/i;
+function dropJunk(words) {
+  const out = []; let cur = [];
+  const flush = () => { if (cur.length && !JUNK.test(cur.map(w => w.w).join(' '))) out.push(...cur); cur = []; };
+  words.forEach(w => { cur.push(w); if (SENT_END.test(w.w)) flush(); });
+  flush();
+  return out;
+}
+const KEEPREP = new Set('vous nous elle elles lui eux toi moi tres trop non oui si encore beaucoup plus bien'.split(' '));
+/* "le vrai, le vrai problème" -> "le vrai problème": the first of two identical runs goes */
+function collapse(words, nMax, nMin) {
+  const out = words.slice();
+  for (let n = nMax; n >= nMin; n--) {
+    for (let i = 0; i + 2 * n <= out.length;) {
+      let same = true;
+      for (let x = 0; x < n && same; x++) { const a = norm(out[i + x].w); same = !!a && a === norm(out[i + n + x].w); }
+      if (same && n === 1 && KEEPREP.has(norm(out[i].w))) same = false;
+      if (same && out[i + n].s - out[i + n - 1].e > 1.2) same = false;
+      if (same) { if (i > 0) out[i - 1] = Object.assign({}, out[i - 1], { e: Math.max(out[i - 1].e, out[i + n - 1].e) }); out.splice(i, n); } else i++;
+    }
+  }
+  return out;
+}
+const TIC1 = new Set('euh euhh euuh euhm heu heuu hum humm hmm hmmm mmh mhm mh bah ben beh hein eh'.split(' '));
+const TICS = [
+  [['eh', 'bien'], 'after'], [['du', 'coup'], 'any'], [['en', 'fait'], 'any'], [['en', 'gros'], 'after'],
+  [['tu', 'vois'], 'after'], [['vous', 'voyez'], 'after'], [['tu', 'sais'], 'after'], [['vous', 'savez'], 'after'],
+  [['on', 'va', 'dire'], 'after'], [['disons'], 'after'], [['bref'], 'after'], [['et', 'voila'], 'after'], [['voila'], 'after'],
+  [['genre'], 'genre'], [['bon'], 'bon'], [['quoi'], 'quoi'],
+];
+const DET = new Set('le la les l un une ce cet cette ces du de des mon ton son ma ta sa mes tes ses notre votre leur nos vos leurs quel quelle quels quelles meme tout autre bon mauvais nouveau en'.split(' '));
+/* verbal tics out of the subtitles; stronger punctuation moves to the word before */
+function cleanWords(words) {
+  const ws = words.map(w => Object.assign({}, w)), n = ws.length, drop = new Array(n).fill(false);
+  const punct = w => /[,.;:!?…]["»”)]*$/.test(w.w);
+  const after = i => i >= n - 1 || punct(ws[i]) || ws[i + 1].s - ws[i].e > 0.3;
+  const before = i => i === 0 || punct(ws[i - 1]) || ws[i].s - ws[i - 1].e > 0.3;
+  for (let i = 0; i < n; i++) {
+    if (TIC1.has(norm(ws[i].w))) { drop[i] = true; continue; }
+    for (const [seq, rule] of TICS) {
+      const j = i + seq.length;
+      if (j > n || seq.some((x, k) => norm(ws[i + k].w) !== x)) continue;
+      let hit = false;
+      if (rule === 'any') hit = before(i) || after(j - 1);
+      else if (rule === 'after') hit = after(j - 1);
+      else if (rule === 'genre') hit = !(i > 0 && DET.has(norm(ws[i - 1].w))) && (after(i) || !(j < n && /^(de|d'.*)$/.test(norm(ws[j].w))));
+      else if (rule === 'bon') hit = before(i) && /,$/.test(ws[i].w);
+      else if (rule === 'quoi') hit = i > 0 && /,$/.test(ws[i - 1].w) && !/\?/.test(ws[i].w);
+      if (hit) { for (let k = i; k < j; k++) drop[k] = true; i = j - 1; break; }
+    }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (!drop[i]) { out.push(ws[i]); continue; }
+    let r = i; while (r + 1 < n && drop[r + 1]) r++;
+    let endP = '';
+    for (let k = i; k <= r; k++) { const mm = ws[k].w.match(/[.!?…]+["»”)]*$/); if (mm) endP = mm[0].replace(/\?+/, '.'); }
+    const prev = out[out.length - 1];
+    if (prev && endP && !SENT_END.test(prev.w)) prev.w = prev.w.replace(/[,;:]+$/, '') + endP;
+    if (prev && !endP) prev.e = Math.max(prev.e, ws[r].e);
+    if ((!prev || SENT_END.test(prev.w)) && r + 1 < n) ws[r + 1].w = ws[r + 1].w.charAt(0).toLocaleUpperCase('fr') + ws[r + 1].w.slice(1);
+    i = r;
+  }
+  return collapse(out, 4, 1);
+}
+const asrOf = tk => tk.asr ? (S.set.tics !== false ? cleanWords(tk.asr.words) : tk.asr.words) : [];
+const wordsText = ws => ws.map(w => w.w).join(' ');
+/* a text corrected by hand keeps the timing of the words it shares with what was said */
+function alignToWords(text, ref) {
+  const toks = String(text || '').split(/\s+/).filter(Boolean);
+  if (!toks.length) return [];
+  const a = toks.map(stem), b = ref.map(r => stem(r.w)), n = a.length, m = b.length, M = m + 1;
+  const L = new Uint16Array((n + 1) * M);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * M + j] = a[i] && a[i] === b[j] ? L[(i + 1) * M + j + 1] + 1 : Math.max(L[(i + 1) * M + j], L[i * M + j + 1]);
+  const match = new Array(n).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (a[i] && a[i] === b[j]) { match[i] = j; i++; j++; } else if (L[(i + 1) * M + j] >= L[i * M + j + 1]) i++; else j++;
+  }
+  if (match.filter(x => x >= 0).length < Math.max(1, n * 0.3)) return null;
+  const out = toks.map(w => ({ w, s: 0, e: 0 }));
+  for (let i = 0; i < n;) {
+    if (match[i] >= 0) { out[i].s = ref[match[i]].s; out[i].e = ref[match[i]].e; i++; continue; }
+    let k = i; while (k < n && match[k] < 0) k++;
+    const pj = i > 0 ? match[i - 1] : -1, nj = k < n ? match[k] : m;
+    let t0 = pj >= 0 ? ref[pj].e : ref[0].s, t1 = nj < m ? ref[nj].s : ref[m - 1].e;
+    if (nj - pj > 1) { t0 = ref[pj + 1].s; t1 = ref[nj - 1].e; }
+    if (t1 - t0 < 0.12 * (k - i)) { const c = (t0 + t1) / 2, h = 0.06 * (k - i); t0 = c - h; t1 = c + h; }
+    const wts = toks.slice(i, k).map(t => syll(t) + 0.35), W = wts.reduce((x, y) => x + y, 0);
+    let acc = 0;
+    for (let x = i; x < k; x++) { out[x].s = t0 + acc / W * (t1 - t0); acc += wts[x - i]; out[x].e = t0 + acc / W * (t1 - t0); }
+    i = k;
+  }
+  return out;
+}
+async function asrTake(tk) {
+  const a = await decodeMono(tk.blob);
+  if (!tk.an) { tk.an = { dur: a.dur, segs: vad(a), ok: true }; tk.dur = a.dur; }
+  let words = [];
+  for (const win of asrWindows(a.data, tk.an.segs)) {
+    const r = await asrCall({ type: 'run', audio: win.audio, dur: win.dur }, [win.audio.buffer]);
+    if (r.type === 'error') throw new Error(r.msg);
+    words = words.concat(asrWords(r, win));
+  }
+  return collapse(dropJunk(words), 8, 3);
+}
+const asrPending = t => (!t.asr || t.asr.m !== asrKey()) && !t.asrFail && ASR.st !== 'fail';
+function asrKick() {
+  if (ASR.job) return ASR.job;
+  if (ASR.st === 'fail' || !S.takes.some(asrPending)) return Promise.resolve();
+  ASR.job = (async () => {
+    const key = asrKey();
+    store.set('asrTries', store.get('asrTries', 0) + 1);
+    let retry = false;
+    try {
+      if (ASR.ready !== key) {
+        asrStop();
+        ASR.st = 'load'; ASR.dl = null; asrUI();
+        const r = await asrCall({ type: 'load', model: ASR_MODELS[key].id });
+        if (r.type === 'error') throw new Error(r.msg);
+        ASR.ready = key; ASR.dl = null;
+      }
+      for (let tk; (tk = S.takes.find(asrPending));) {
+        if (asrKey() !== key) { retry = true; break; }
+        ASR.st = 'run'; ASR.cur = tk.id; asrUI();
+        try {
+          const words = await asrTake(tk);
+          if (asrKey() !== key) { retry = true; break; }
+          tk.asr = { v: ASR_V, m: key, words };
+          if (!tk.edited) tk.text = wordsText(asrOf(tk));
+          S.plan = null; saveTakes();
+        } catch (e) { tk.asrFail = true; }
+        asrUI();
+      }
+      ASR.st = 'idle';
+    } catch (e) {
+      ASR.err = String(e && e.message || e);
+      asrStop();
+      if (key === 'precise' && !/fetch|network|load failed|internet/i.test(ASR.err)) {
+        // not a network problem: most likely memory, the fast model fits
+        S.set.asrm = 'rapide'; saveSet(); retry = true;
+        ASR.note = 'L\'écoute précise ne tient pas sur ce téléphone : je suis passé en écoute rapide.';
+        $$('.chip[data-g="asrm"]').forEach(x => x.classList.toggle('on', x.dataset.v === 'rapide'));
+      } else { ASR.st = 'fail'; autoTexts(); }
+    }
+    store.set('asrTries', 0);
+    ASR.cur = null; ASR.job = null;
+    if (retry) { ASR.st = 'idle'; return asrKick(); }
+    asrUI(true);
+  })();
+  return ASR.job;
+}
+function asrRetry() { ASR.st = 'idle'; ASR.err = ''; S.takes.forEach(t => { t.asrFail = false; }); asrKick(); }
+function asrMsg() {
+  if (ASR.st === 'load') {
+    const d = ASR.dl;
+    return d && d.total ? 'Téléchargement de l\'écoute ' + (asrKey() === 'precise' ? 'précise' : 'rapide') + ' (une seule fois, ' + ASR_MODELS[asrKey()].mb + ' Mo) : ' + Math.round(d.loaded / d.total * 100) + ' %' : 'Préparation de l\'écoute de ta voix…';
+  }
+  if (ASR.st === 'run') {
+    const i = S.takes.findIndex(t => t.id === ASR.cur);
+    return 'J\'écoute ta prise ' + (i + 1) + ' sur ' + S.takes.length + ' pour écrire les sous-titres…';
+  }
+  if (ASR.st === 'idle' && ASR.note) return ASR.note;
+  if (ASR.st === 'fail') return 'Je n\'ai pas pu écouter tes prises sur ce téléphone' + (navigator.onLine === false ? ' (pas de connexion : il en faut une la première fois)' : '') + '. Les sous-titres reprennent le texte de chaque prise : corrige-le si tu as dit autre chose.';
+  return '';
+}
+function takeStatus(t) {
+  if (asrPending(t)) return t.id === ASR.cur ? 'J\'écoute…' : 'En attente d\'écoute…';
+  if (t.asr) return t.edited ? 'Ce que tu as dit, corrigé à la main' : 'Ce que tu as dit' + (S.set.tics !== false ? ', sans les tics' : '');
+  return 'Texte du script : corrige-le si tu as dit autre chose';
+}
+function asrUI(final) {
+  const box = $('#asrst');
+  if (box) {
+    const msg = asrMsg();
+    box.hidden = !msg; box.classList.toggle('fail', ASR.st === 'fail' || (ASR.st === 'idle' && !!ASR.note));
+    $('#asrmsg').textContent = msg;
+    const d = ASR.dl, pb = $('#asrbar');
+    pb.hidden = !(ASR.st === 'load' && d && d.total);
+    if (!pb.hidden) pb.firstChild.style.width = Math.round(d.loaded / d.total * 100) + '%';
+    $('#asrretry').hidden = ASR.st !== 'fail';
+  }
+  S.takes.forEach(t => {
+    const st = $('[data-st="' + t.id + '"]'); if (st) st.textContent = takeStatus(t);
+    const rs = $('[data-reset="' + t.id + '"]'); if (rs) rs.hidden = !(t.asr && t.edited);
+    const ta = $('.take[data-id="' + t.id + '"] .tk-text');
+    if (ta) { ta.readOnly = asrPending(t); if (!t.edited && document.activeElement !== ta && ta.value !== t.text) ta.value = t.text; }
+  });
+  const am = $('#amsg');
+  if (am && S.vstate === 'analysing' && ASR.st !== 'idle') am.textContent = asrMsg();
+  if (final && S.step === 'montage' && ASR.st === 'fail') S.takes.forEach(t => { const ta = $('.take[data-id="' + t.id + '"] .tk-text'); if (ta && !t.edited) ta.value = t.text; });
 }
 
 /* ---------- captions ---------- */
@@ -684,11 +1002,11 @@ const readURL = f => new Promise((res, rej) => { const r = new FileReader(); r.o
 
 /* ---------- takes ---------- */
 function saveTakes() {
-  idb.put('meta', 'takes', S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, edited: !!t.edited, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1 })));
+  idb.put('meta', 'takes', S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1 })));
 }
 async function addTake(blob, opt) {
   opt = opt || {};
-  const tk = { id: uid(), blob, url: URL.createObjectURL(blob), pi: opt.pi == null ? null : opt.pi, kind: opt.kind || 'camera', text: opt.text || '', edited: !!opt.edited, dur: 0, thumb: '', an: null };
+  const tk = { id: uid(), blob, url: URL.createObjectURL(blob), pi: opt.pi == null ? null : opt.pi, kind: opt.kind || 'camera', text: opt.text || opt.script || '', script: opt.script || '', edited: !!opt.edited, dur: 0, thumb: '', an: null, asr: null };
   if (tk.pi != null) {
     const old = S.takes.findIndex(t => t.pi === tk.pi);
     if (old >= 0) { dropTake(S.takes[old]); S.takes.splice(old, 1, tk); }
@@ -719,14 +1037,23 @@ async function restoreTakes() {
     const blob = await idb.get('blobs', m.id);
     if (!blob) continue;
     const tk = Object.assign({ blob, url: URL.createObjectURL(blob), dur: 0, thumb: '', an: null }, m);
+    // before transcription existed, prompter takes were saved as "edited" with the script text
+    tk.edited = m.ed != null ? !!m.ed : (m.kind === 'live' ? false : !!m.edited);
+    if (!tk.script && m.kind === 'live') tk.script = m.text || '';
+    if (!tk.asr || tk.asr.v !== ASR_V) tk.asr = null;
     S.takes.push(tk); fillProbe(tk);
   }
   if (S.takes.length) { toast(S.takes.length + (S.takes.length > 1 ? ' prises retrouvées' : ' prise retrouvée')); render(); }
 }
 function autoTexts() {
   const ps = passages();
-  S.takes.forEach(t => { if (t.pi != null && !t.edited) t.text = ps[t.pi] || ''; });
-  const free = S.takes.filter(t => t.pi == null && !t.edited);
+  S.takes.forEach(t => {
+    if (t.edited) return;
+    if (t.asr) t.text = wordsText(asrOf(t));
+    else if (t.pi != null) t.text = ps[t.pi] || '';
+    else if (t.kind === 'live') t.text = t.script || '';
+  });
+  const free = S.takes.filter(t => !t.asr && t.pi == null && t.kind !== 'live' && !t.edited);
   if (!free.length) return;
   const covered = new Set(S.takes.filter(t => t.pi != null).map(t => t.pi));
   const sents = sentences(ps.filter((_, i) => !covered.has(i)).join(' '));
@@ -771,13 +1098,21 @@ function phrasesOf(words, keep, tk, k) {
     return { id: tk.id + ':' + i, k, s, e, text: ws.map(w => w.w).join(' ') };
   });
 }
+function takeWords(tk, an) {
+  if (tk.asr && tk.asr.words.length) {
+    if (!tk.edited) return asrOf(tk);
+    const r = alignToWords(tk.text, tk.asr.words);
+    if (r) return r;
+  }
+  return alignTake(tk.text, an.segs, an.dur);
+}
 function segAt(segs, t) { let k = 0; for (let i = 0; i < segs.length; i++) if (segs[i].o <= t + 1e-6) k = i; return k; }
 function makePlan() {
   autoTexts();
   const set = Object.assign({}, S.set), L = capLayout(set);
   const takes = S.takes.map((tk, k) => {
     const an = tk.an || { dur: tk.dur || 0, segs: [] };
-    const words = alignTake(tk.text, an.segs, an.dur);
+    const words = takeWords(tk, an);
     const keep = keepIntervals(an.segs, an.dur, set.cut);
     const phrases = phrasesOf(words, keep, tk, k);
     const cuts = phrases.filter(p => S.removed.has(p.id));
@@ -1210,7 +1545,7 @@ async function liveRec() {
     const stopped = new Promise(r => { rec.onstop = r; }); rec.stop(); await stopped;
     const blob = new Blob(LV.chunks, { type: (rec.mimeType || 'video/webm').split(';')[0] });
     const i1b = Math.max(i0, i1);
-    const tk = await addTake(blob, { kind: 'live', text: P.words.slice(i0, i1b + 1).join(' '), edited: true });
+    const tk = await addTake(blob, { kind: 'live', script: P.words.slice(i0, i1b + 1).join(' ') });
     tk.prPos = startPos; tk.prEnd = endPos; tk.i1 = i1b; saveTakes();
     liveUI(); return;
   }
@@ -1267,12 +1602,16 @@ function viewMontage(v) {
   autoTexts();
   const s = S.set, total = S.takes.reduce((a, t) => a + (t.dur || 0), 0);
   const L = capLayout(s);
-  v.innerHTML = '<section class="card"><div class="lbl">Tes prises <span class="mute">' + S.takes.length + ' · ' + fmt(total) + '</span></div><ul class="takes">'
+  v.innerHTML = '<section class="card"><div class="lbl">Tes prises <span class="mute">' + S.takes.length + ' · ' + fmt(total) + '</span></div>'
+    + '<p class="note" style="margin:0 0 12px">Les sous-titres reprennent ce que tu dis vraiment, pas le script. Tu peux corriger le texte d\'une prise.</p>'
+    + '<div class="asrst" id="asrst" hidden role="status"><div class="row1"><i class="dot"></i><span id="asrmsg"></span></div><div class="pbar" id="asrbar" hidden><i></i></div><button type="button" class="link" id="asrretry" hidden>Réessayer</button></div>'
+    + '<ul class="takes">'
     + S.takes.map((t, i) => '<li class="take" data-id="' + t.id + '"><div class="tk-top">'
       + '<img class="thumb" alt="" data-thumb="' + t.id + '" src="' + (t.thumb || BLANK) + '">'
       + '<div class="tk-meta"><b>Prise ' + (i + 1) + '</b><span class="mute">' + (t.pi != null ? 'Passage ' + (t.pi + 1) : t.kind === 'live' ? 'Prompteur' : t.kind === 'import' ? 'Importée' : 'Caméra') + ' · <span data-dur="' + t.id + '">' + fmt(t.dur) + '</span></span></div>'
       + '<div class="tk-act"><button type="button" class="icon" data-mv="-1" aria-label="Monter"' + (i === 0 ? ' disabled' : '') + '>↑</button><button type="button" class="icon" data-mv="1" aria-label="Descendre"' + (i === S.takes.length - 1 ? ' disabled' : '') + '>↓</button><button type="button" class="icon" data-del aria-label="Supprimer">✕</button></div></div>'
-      + '<textarea class="tk-text" rows="2" placeholder="Ce que tu dis dans cette prise (sert aux sous-titres)">' + esc(t.text) + '</textarea></li>').join('')
+      + '<div class="tk-st"><span data-st="' + t.id + '">' + esc(takeStatus(t)) + '</span><button type="button" class="link" data-reset="' + t.id + '"' + (t.asr && t.edited ? '' : ' hidden') + '>Revenir à ce que j\'ai dit</button></div>'
+      + '<textarea class="tk-text" rows="3" placeholder="Ce que tu dis dans cette prise (sert aux sous-titres)"' + (asrPending(t) ? ' readonly' : '') + '>' + esc(t.text) + '</textarea></li>').join('')
     + '</ul></section>'
     + '<section class="card" id="photos">' + photosHTML() + '</section>'
     + '<section class="card"><div class="lbl">Sous-titres</div>'
@@ -1283,6 +1622,9 @@ function viewMontage(v) {
     + '<div class="sub">Taille</div><div class="chips">' + chip('size', 'petit', 'Petit', s.size) + chip('size', 'moyen', 'Moyen', s.size) + chip('size', 'grand', 'Grand', s.size) + '</div>'
     + '<div class="sub">Hauteur</div><input type="range" id="pos" min="0.55" max="0.82" step="0.01" value="' + s.pos + '" aria-label="Hauteur des sous-titres">'
     + '<div class="sub">Lettres</div><div class="chips">' + chip('upper', 'true', 'MAJUSCULES', s.upper) + chip('upper', 'false', 'minuscules', s.upper) + '</div>'
+    + '<div style="margin-top:8px">' + swRow('tics', 'Retirer les tics de langage', '« euh », « du coup », « en fait », « genre », mots répétés', s.tics !== false) + '</div>'
+    + '<div class="sub">Écoute de ta voix</div><div class="chips">' + chip('asrm', 'precise', 'Précise (250 Mo)', asrKey()) + chip('asrm', 'rapide', 'Rapide (80 Mo)', asrKey()) + '</div>'
+    + '<p class="note">Se télécharge une fois, puis tout reste sur ton téléphone. La précise se trompe moins, la rapide écoute environ 3 fois plus vite.</p>'
     + '<div class="capdemo"><div><span id="demo" style="top:' + (s.pos * 100 - 3) + '%;color:' + esc(s.color) + ';font-size:' + (L.font * 150 / 1080 * 1.2).toFixed(1) + 'px">' + (s.upper ? 'LE MILIEU N\'A PLUS DE PATRON' : 'Le milieu n\'a plus de patron') + '</span></div></div>'
     + '</section>'
     + '<section class="card"><div class="lbl">Couleurs de l\'image</div><div class="looks">'
@@ -1298,7 +1640,8 @@ function viewMontage(v) {
   bindPhotos();
   v.querySelectorAll('.take').forEach(li => {
     const id = li.dataset.id, tk = () => S.takes.find(t => t.id === id);
-    li.querySelector('.tk-text').addEventListener('input', e => { const t = tk(); t.text = e.target.value; t.edited = true; S.plan = null; saveTakes(); });
+    li.querySelector('.tk-text').addEventListener('input', e => { const t = tk(); t.text = e.target.value; t.edited = true; S.plan = null; saveTakes(); asrUI(); });
+    li.querySelector('[data-reset]').onclick = () => { const t = tk(); t.edited = false; t.text = wordsText(asrOf(t)); li.querySelector('.tk-text').value = t.text; S.plan = null; saveTakes(); asrUI(); };
     li.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
       const i = S.takes.findIndex(t => t.id === id), j = i + (+b.dataset.mv);
       if (j < 0 || j >= S.takes.length) return;
@@ -1308,8 +1651,14 @@ function viewMontage(v) {
   });
   $('#ccol').addEventListener('input', e => { S.set.color = e.target.value.toUpperCase(); saveSet(); updDemo(); $$('.sw').forEach(x => x.classList.toggle('on', x.classList.contains('custom'))); });
   $('#pos').addEventListener('input', e => { S.set.pos = +e.target.value; saveSet(); updDemo(); });
-  v.querySelectorAll('[data-t]').forEach(inp => inp.addEventListener('change', () => { S.set[inp.dataset.t] = inp.checked; saveSet(); }));
+  v.querySelectorAll('[data-t]').forEach(inp => inp.addEventListener('change', () => {
+    S.set[inp.dataset.t] = inp.checked; saveSet();
+    if (inp.dataset.t === 'tics') { autoTexts(); S.plan = null; asrUI(); }
+  }));
+  $('#asrretry').onclick = asrRetry;
   setBar('Lancer le montage', startMontage, !S.takes.length);
+  asrUI();
+  asrKick();
 }
 function updDemo() {
   const d = $('#demo'); if (!d) return;
@@ -1369,7 +1718,7 @@ async function addAsset(f) {
 
 /* ---------- step 4: video ---------- */
 function planKey() {
-  return JSON.stringify([S.set, S.split, S.script, S.takes.map(t => [t.id, t.text]), [...S.removed], S.photosOn, S.havePhotos, S.assets.map(a => [a.id, a.trigger, a.layout])]);
+  return JSON.stringify([S.set, S.split, S.script, S.takes.map(t => [t.id, t.text, t.edited, t.asr ? t.asr.words.length : -1]), [...S.removed], S.photosOn, S.havePhotos, S.assets.map(a => [a.id, a.trigger, a.layout])]);
 }
 async function startMontage() {
   if (!S.takes.length) return;
@@ -1378,6 +1727,7 @@ async function startMontage() {
   go('video');
   try {
     if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(capFont(60)), sleep(3000)]);
+    if (S.takes.some(asrPending)) { const el = $('#amsg'); if (el) el.textContent = asrMsg() || S.msg; await asrKick(); }
     await analyse(m => { S.msg = m; const el = $('#amsg'); if (el) el.textContent = m; });
     S.msg = 'Montage…'; const el = $('#amsg'); if (el) el.textContent = S.msg;
     S.plan = makePlan(); S.planKey = planKey();
@@ -1535,6 +1885,7 @@ document.addEventListener('click', e => {
   if (g.startsWith('lay:')) { const a = S.assets.find(x => x.id === g.slice(4)); if (a) a.layout = val; b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); return; }
   S.set[g] = val === 'true' ? true : val === 'false' ? false : val;
   saveSet();
+  if (g === 'asrm') { ASR.note = ''; S.plan = null; asrRetry(); asrUI(); }
   b.parentNode.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b));
   if (g === 'color') { const cc = $('.sw.custom'); if (cc) cc.classList.remove('on'); const ci = $('#ccol'); if (ci) ci.value = val; }
   updDemo();
@@ -1554,7 +1905,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { S, getEngine };
+if (location.hash === '#debug') window.__studio = { S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
