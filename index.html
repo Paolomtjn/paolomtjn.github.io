@@ -265,7 +265,7 @@ const SAMPLER = capUse('sample');
 const FRAMED = window.parent !== window;
 
 const SAMPLE = "Tout le monde parle du mercato, mais personne ne regarde le vrai problème. Le milieu de terrain n'a plus de patron. Quand le match s'emballe, personne ne calme le jeu. Regardez les trois derniers matchs : on perd le ballon dans les vingt dernières minutes. Il faut une recrue à ce poste, et vite. Et vous, vous prendriez qui ? Dites-le en commentaire.";
-const DEF = { color: '#FFFFFF', size: 'moyen', pos: 0.71, upper: true, look: 'signature', cut: 'normales', motion: true, audio: true, quality: '1080', mirror: false, tics: true, asrm: 'precise' };
+const DEF = { color: '#FFFFFF', size: 'moyen', pos: 0.71, upper: true, look: 'signature', cut: 'normales', motion: true, audio: true, quality: '1080', mirror: false, tics: true, asrm: 'rapide' };
 const COLORS = [['#FFFFFF', 'Blanc'], ['#F3EAD8', 'Crème'], ['#FFD43B', 'Jaune'], ['#FF5A4F', 'Rouge'], ['#9FD3FF', 'Ciel']];
 const LOOKS = {
   aucun: { label: 'Naturel', ops: [], vig: 0, chip: 'linear-gradient(135deg,#7d8590,#c9ccd1)' },
@@ -445,8 +445,8 @@ function alignTake(text, segs, dur) {
 /* ---------- what was actually said: Whisper on the phone, in a worker ---------- */
 const ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 const ASR_MODELS = {
-  precise: { id: 'onnx-community/whisper-small_timestamped', mb: 250 },
-  rapide: { id: 'onnx-community/whisper-base_timestamped', mb: 80 },
+  precise: { id: 'onnx-community/whisper-small_timestamped', mb: 250, rank: 2 },
+  rapide: { id: 'onnx-community/whisper-base_timestamped', mb: 80, rank: 1 },
 };
 const ASR_V = 1;
 const ASR_SRC = `
@@ -455,11 +455,12 @@ function load(post, model) {
   if (!loading) loading = (async () => {
     const lib = await import('${ASR_LIB}');
     lib.env.allowLocalModels = false;
+    post({ type: 'alive' });
     const files = {};
     pipe = await lib.pipeline('automatic-speech-recognition', model, {
       dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'wasm',
       progress_callback: d => {
-        if (d.status !== 'progress' || !d.total) return;
+        if (d.status !== 'progress' || !d.total) { post({ type: 'alive' }); return; }
         files[d.file] = [d.loaded, d.total];
         let l = 0, t = 0; for (const k in files) { l += files[k][0]; t += files[k][1]; }
         post({ type: 'dl', loaded: l, total: t });
@@ -480,13 +481,41 @@ self.onmessage = async e => {
     post({ type: 'done', seg, text: r.text || '', chunks: (r.chunks || []).map(c => ({ t: c.text || '', s: c.timestamp ? c.timestamp[0] : null, e: c.timestamp ? c.timestamp[1] : null })) });
   } catch (err) { post({ type: 'error', msg: String(err && err.message || err) }); }
 };`;
-const ASR = { w: null, st: 'idle', ready: '', dl: null, cur: null, err: '', n: 0, cbs: new Map(), job: null, note: '' };
-const asrKey = () => ASR_MODELS[S.set.asrm] ? S.set.asrm : 'precise';
-function asrStop() { try { if (ASR.w) ASR.w.terminate(); } catch (x) { /* ignore */ } ASR.w = null; ASR.ready = ''; ASR.cbs.clear(); }
-/* the page died twice while listening with the big model: this phone lacks memory, use the small one */
-if (store.get('asrTries', 0) >= 2) {
-  if (asrKey() === 'precise') { S.set.asrm = 'rapide'; saveSet(); ASR.note = 'L\'écoute précise demandait trop de mémoire à ce téléphone : je suis passé en écoute rapide.'; }
-  store.set('asrTries', 0);
+const ASR = { w: null, st: 'idle', dl: null, cur: null, err: '', n: 0, cbs: new Map(), job: null, note: '', last: 0, skip: false, onSkip: null };
+const asrKey = () => ASR_MODELS[S.set.asrm] ? S.set.asrm : 'rapide';
+/* the precise model no longer starts by itself: the fast one fits on every iPhone */
+function asrDropModel(key) {
+  if (!window.caches) return;
+  caches.open('transformers-cache').then(c => c.keys().then(ks => ks.forEach(r => { if (r.url.includes(ASR_MODELS[key].id)) c.delete(r); }))).catch(() => {});
+}
+if (store.get('setv', 1) < 2) {
+  if (S.set.asrm === 'precise') { S.set.asrm = 'rapide'; saveSet(); asrDropModel('precise'); }
+  store.set('setv', 2);
+}
+/* a listening session that never ended means the page was closed or crashed while listening */
+(() => {
+  const t = store.get('asrTry', null);
+  store.remove ? store.remove('asrTries') : store.set('asrTries', 0);
+  if (!t) return;
+  store.set('asrTry', null);
+  if (t.m === 'precise') {
+    S.set.asrm = 'rapide'; saveSet(); asrDropModel('precise');
+    ASR.note = 'L\'écoute précise a fait fermer l\'app : ce téléphone n\'a pas assez de mémoire pour elle. Je suis passé en écoute rapide.';
+  } else if (t.n >= 2) store.set('asrOff', true);
+  else store.set('asrTry', t);
+})();
+if (store.get('asrOff', false)) {
+  ASR.st = 'off';
+  ASR.note = 'L\'écoute de ta voix s\'est arrêtée deux fois en route, je ne la lance plus toute seule. Les sous-titres reprennent le script.';
+}
+const asrActive = () => !['fail', 'skip', 'off'].includes(ASR.st);
+/* stops the worker (frees its memory) and answers every pending call, so nothing waits forever */
+function asrStop(reason) {
+  const cbs = [...ASR.cbs.values()];
+  ASR.cbs.clear();
+  try { if (ASR.w) ASR.w.terminate(); } catch (x) { /* ignore */ }
+  ASR.w = null;
+  cbs.forEach(f => f({ type: 'error', msg: reason || 'stopped' }));
 }
 function asrWorker() {
   if (ASR.w) return ASR.w;
@@ -494,14 +523,25 @@ function asrWorker() {
   const w = ASR.w = new Worker(URL.createObjectURL(new Blob([ASR_SRC], { type: 'text/javascript' })), { type: 'module' });
   w.onmessage = e => {
     const m = e.data;
+    ASR.last = Date.now();
     if (m.type === 'dl') { ASR.dl = m; asrUI(); return; }
+    if (m.type === 'alive') return;
     const f = ASR.cbs.get(m.id); if (!f) return;
     ASR.cbs.delete(m.id); f(m);
   };
-  w.onerror = e => { const r = { type: 'error', msg: (e && e.message) || 'worker' }; ASR.cbs.forEach(f => f(r)); ASR.cbs.clear(); };
+  w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); asrStop((e && e.message) || 'worker'); };
+  w.onmessageerror = () => asrStop('message');
   return w;
 }
-const asrCall = (msg, transfer) => new Promise(res => { const id = ++ASR.n; ASR.cbs.set(id, res); asrWorker().postMessage(Object.assign({ id }, msg), transfer || []); });
+const asrCall = (msg, transfer) => new Promise(res => {
+  const id = ++ASR.n;
+  ASR.cbs.set(id, res); ASR.last = Date.now();
+  try { asrWorker().postMessage(Object.assign({ id }, msg), transfer || []); } catch (e) { ASR.cbs.delete(id); res({ type: 'error', msg: String(e && e.message || e) }); }
+});
+/* no sign of life for 2 min 30 (stuck download, phone out of memory): stop, the montage goes on without it */
+ASR.limit = 150000;
+setInterval(() => { if (ASR.cbs.size && !document.hidden && Date.now() - ASR.last > ASR.limit) asrStop('timeout'); }, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ASR.last = Date.now(); });
 /* only the speech goes to the model: silences squeezed to 0.4 s, windows under 28 s (no hallucinated text in the gaps) */
 function asrWindows(data, segs) {
   const R = 16000, total = data.length / R, pad = 0.25, gap = 0.4, MAX = 28, pieces = [], wins = [];
@@ -644,92 +684,127 @@ function alignToWords(text, ref) {
   }
   return out;
 }
-async function asrTake(tk) {
+/* the sound of a take, cut to the speech; done before the model is loaded so the big buffers are freed by then */
+async function asrPrepare(tk) {
   const a = await decodeMono(tk.blob);
   if (!tk.an) { tk.an = { dur: a.dur, segs: vad(a), ok: true }; tk.dur = a.dur; }
-  let words = [];
-  for (const win of asrWindows(a.data, tk.an.segs)) {
-    const r = await asrCall({ type: 'run', audio: win.audio, dur: win.dur }, [win.audio.buffer]);
-    if (r.type === 'error') throw new Error(r.msg);
-    words = words.concat(asrWords(r, win));
-  }
-  return collapse(dropJunk(words), 8, 3);
+  return asrWindows(a.data, tk.an.segs);
 }
-const asrPending = t => (!t.asr || t.asr.m !== asrKey()) && !t.asrFail && ASR.st !== 'fail';
+const asrPending = t => (!t.asr || (ASR_MODELS[t.asr.m] || { rank: 0 }).rank < ASR_MODELS[asrKey()].rank) && !t.asrFail && asrActive();
 function asrKick() {
   if (ASR.job) return ASR.job;
-  if (ASR.st === 'fail' || !S.takes.some(asrPending)) return Promise.resolve();
+  if (!asrActive() || !S.takes.some(asrPending)) return Promise.resolve();
+  ASR.skip = false;
   ASR.job = (async () => {
-    const key = asrKey();
-    store.set('asrTries', store.get('asrTries', 0) + 1);
+    const key = asrKey(), t = store.get('asrTry', null);
+    store.set('asrTry', { m: key, n: (t && t.m === key ? t.n : 0) + 1 });
     let retry = false;
+    const stopIfSkipped = () => { if (ASR.skip) throw new Error('skip'); };
     try {
-      if (ASR.ready !== key) {
-        asrStop();
-        ASR.st = 'load'; ASR.dl = null; asrUI();
+      ASR.st = 'prep'; ASR.note = ''; asrUI();
+      const todo = [];
+      for (const tk of S.takes.filter(asrPending)) {
+        stopIfSkipped();
+        ASR.cur = tk.id; asrUI();
+        try { todo.push({ tk, wins: await asrPrepare(tk) }); } catch (e) { tk.asrFail = true; }
+        await sleep(0);
+      }
+      stopIfSkipped();
+      if (asrKey() !== key) throw new Error('switch');
+      if (todo.length) {
+        ASR.st = 'load'; ASR.dl = null; ASR.cur = null; asrUI();
         const r = await asrCall({ type: 'load', model: ASR_MODELS[key].id });
         if (r.type === 'error') throw new Error(r.msg);
-        ASR.ready = key; ASR.dl = null;
       }
-      for (let tk; (tk = S.takes.find(asrPending));) {
-        if (asrKey() !== key) { retry = true; break; }
+      for (const { tk, wins } of todo) {
+        stopIfSkipped();
+        if (asrKey() !== key) throw new Error('switch');
+        if (!S.takes.includes(tk) || !asrPending(tk)) continue;
         ASR.st = 'run'; ASR.cur = tk.id; asrUI();
-        try {
-          const words = await asrTake(tk);
-          if (asrKey() !== key) { retry = true; break; }
-          tk.asr = { v: ASR_V, m: key, words };
-          if (!tk.edited) tk.text = wordsText(asrOf(tk));
-          S.plan = null; saveTakes();
-        } catch (e) { tk.asrFail = true; }
-        asrUI();
+        let words = [];
+        for (const win of wins) {
+          const r = await asrCall({ type: 'run', model: ASR_MODELS[key].id, audio: win.audio, dur: win.dur }, [win.audio.buffer]);
+          if (r.type === 'error') throw new Error(r.msg);
+          words = words.concat(asrWords(r, win));
+        }
+        tk.asr = { v: ASR_V, m: key, words: collapse(dropJunk(words), 8, 3) };
+        if (!tk.edited) tk.text = wordsText(asrOf(tk));
+        S.plan = null; saveTakes(); asrUI();
       }
       ASR.st = 'idle';
     } catch (e) {
       ASR.err = String(e && e.message || e);
-      asrStop();
-      if (key === 'precise' && !/fetch|network|load failed|internet/i.test(ASR.err)) {
-        // not a network problem: most likely memory, the fast model fits
-        S.set.asrm = 'rapide'; saveSet(); retry = true;
+      if (ASR.skip) ASR.st = 'skip';
+      else if (ASR.err === 'switch' || asrKey() !== key) retry = true;
+      else if (key === 'precise' && !/fetch|network|load failed|internet|HTTP/i.test(ASR.err)) {
+        // not the network: most likely memory, the fast model fits
+        S.set.asrm = 'rapide'; saveSet(); asrDropModel('precise'); retry = true;
         ASR.note = 'L\'écoute précise ne tient pas sur ce téléphone : je suis passé en écoute rapide.';
         $$('.chip[data-g="asrm"]').forEach(x => x.classList.toggle('on', x.dataset.v === 'rapide'));
-      } else { ASR.st = 'fail'; autoTexts(); }
+      } else ASR.st = 'fail';
+      autoTexts();
     }
-    store.set('asrTries', 0);
-    ASR.cur = null; ASR.job = null;
+    asrStop('done');
+    store.set('asrTry', null);
+    ASR.cur = null; ASR.dl = null; ASR.job = null;
     if (retry) { ASR.st = 'idle'; return asrKick(); }
     asrUI(true);
   })();
   return ASR.job;
 }
-function asrRetry() { ASR.st = 'idle'; ASR.err = ''; S.takes.forEach(t => { t.asrFail = false; }); asrKick(); }
+function asrRetry() {
+  store.set('asrOff', false);
+  ASR.st = 'idle'; ASR.err = ''; ASR.note = ''; ASR.skip = false;
+  S.takes.forEach(t => { t.asrFail = false; });
+  asrUI(); asrKick();
+}
+/* "don't wait": the montage starts now, takes not yet heard keep the script text */
+function asrSkip() {
+  ASR.skip = true;
+  asrStop('skip');
+  ASR.st = 'skip';
+  autoTexts();
+  const f = ASR.onSkip; ASR.onSkip = null; if (f) f();
+  asrUI(true);
+}
 function asrMsg() {
+  const mb = ASR_MODELS[asrKey()].mb, name = asrKey() === 'precise' ? 'précise' : 'rapide';
+  if (ASR.st === 'prep') return 'Je prépare le son de tes prises…';
   if (ASR.st === 'load') {
     const d = ASR.dl;
-    return d && d.total ? 'Téléchargement de l\'écoute ' + (asrKey() === 'precise' ? 'précise' : 'rapide') + ' (une seule fois, ' + ASR_MODELS[asrKey()].mb + ' Mo) : ' + Math.round(d.loaded / d.total * 100) + ' %' : 'Préparation de l\'écoute de ta voix…';
+    if (d && d.total && d.loaded < d.total) return 'Téléchargement de l\'écoute ' + name + ' (une seule fois, ' + mb + ' Mo) : ' + Math.round(d.loaded / d.total * 100) + ' %';
+    return 'Mise en route de l\'écoute de ta voix…';
   }
   if (ASR.st === 'run') {
     const i = S.takes.findIndex(t => t.id === ASR.cur);
     return 'J\'écoute ta prise ' + (i + 1) + ' sur ' + S.takes.length + ' pour écrire les sous-titres…';
   }
-  if (ASR.st === 'idle' && ASR.note) return ASR.note;
-  if (ASR.st === 'fail') return 'Je n\'ai pas pu écouter tes prises sur ce téléphone' + (navigator.onLine === false ? ' (pas de connexion : il en faut une la première fois)' : '') + '. Les sous-titres reprennent le texte de chaque prise : corrige-le si tu as dit autre chose.';
-  return '';
+  if (ASR.st === 'skip') return 'Écoute arrêtée : les prises pas encore écoutées gardent le texte du script.';
+  if (ASR.st === 'off') return ASR.note;
+  if (ASR.st === 'fail') {
+    if (ASR.err === 'timeout') return 'L\'écoute ne répondait plus, je l\'ai arrêtée. Les sous-titres reprennent le texte de chaque prise : corrige-le si tu as dit autre chose.';
+    return 'Je n\'ai pas pu écouter tes prises' + (navigator.onLine === false ? ' (pas de connexion : il en faut une la première fois)' : '') + '. Les sous-titres reprennent le texte de chaque prise : corrige-le si tu as dit autre chose.';
+  }
+  return ASR.note || '';
 }
 function takeStatus(t) {
-  if (asrPending(t)) return t.id === ASR.cur ? 'J\'écoute…' : 'En attente d\'écoute…';
+  if (asrPending(t)) return t.id === ASR.cur ? (ASR.st === 'prep' ? 'Je prépare le son…' : 'J\'écoute…') : 'En attente d\'écoute…';
   if (t.asr) return t.edited ? 'Ce que tu as dit, corrigé à la main' : 'Ce que tu as dit' + (S.set.tics !== false ? ', sans les tics' : '');
   return 'Texte du script : corrige-le si tu as dit autre chose';
 }
 function asrUI(final) {
   const box = $('#asrst');
   if (box) {
-    const msg = asrMsg();
-    box.hidden = !msg; box.classList.toggle('fail', ASR.st === 'fail' || (ASR.st === 'idle' && !!ASR.note));
+    const msg = asrMsg(), busy = !!ASR.job;
+    box.hidden = !msg; box.classList.toggle('fail', !busy);
     $('#asrmsg').textContent = msg;
     const d = ASR.dl, pb = $('#asrbar');
-    pb.hidden = !(ASR.st === 'load' && d && d.total);
+    pb.hidden = !(ASR.st === 'load' && d && d.total && d.loaded < d.total);
     if (!pb.hidden) pb.firstChild.style.width = Math.round(d.loaded / d.total * 100) + '%';
-    $('#asrretry').hidden = ASR.st !== 'fail';
+    const rb = $('#asrretry');
+    rb.hidden = !['fail', 'skip', 'off'].includes(ASR.st);
+    rb.textContent = ASR.st === 'fail' ? 'Réessayer' : 'Écouter mes prises';
+    $('#asrstop').hidden = !busy;
   }
   S.takes.forEach(t => {
     const st = $('[data-st="' + t.id + '"]'); if (st) st.textContent = takeStatus(t);
@@ -738,8 +813,10 @@ function asrUI(final) {
     if (ta) { ta.readOnly = asrPending(t); if (!t.edited && document.activeElement !== ta && ta.value !== t.text) ta.value = t.text; }
   });
   const am = $('#amsg');
-  if (am && S.vstate === 'analysing' && ASR.st !== 'idle') am.textContent = asrMsg();
-  if (final && S.step === 'montage' && ASR.st === 'fail') S.takes.forEach(t => { const ta = $('.take[data-id="' + t.id + '"] .tk-text'); if (ta && !t.edited) ta.value = t.text; });
+  if (am && S.vstate === 'analysing' && ASR.job) am.textContent = asrMsg();
+  const sk = $('#skipAsr');
+  if (sk) sk.hidden = !(ASR.job && S.vstate === 'analysing');
+  if (final && S.step === 'montage') S.takes.forEach(t => { const ta = $('.take[data-id="' + t.id + '"] .tk-text'); if (ta && !t.edited) ta.value = t.text; });
 }
 
 /* ---------- captions ---------- */
@@ -1604,7 +1681,7 @@ function viewMontage(v) {
   const L = capLayout(s);
   v.innerHTML = '<section class="card"><div class="lbl">Tes prises <span class="mute">' + S.takes.length + ' · ' + fmt(total) + '</span></div>'
     + '<p class="note" style="margin:0 0 12px">Les sous-titres reprennent ce que tu dis vraiment, pas le script. Tu peux corriger le texte d\'une prise.</p>'
-    + '<div class="asrst" id="asrst" hidden role="status"><div class="row1"><i class="dot"></i><span id="asrmsg"></span></div><div class="pbar" id="asrbar" hidden><i></i></div><button type="button" class="link" id="asrretry" hidden>Réessayer</button></div>'
+    + '<div class="asrst" id="asrst" hidden role="status"><div class="row1"><i class="dot"></i><span id="asrmsg"></span></div><div class="pbar" id="asrbar" hidden><i></i></div><div class="row1"><button type="button" class="link" id="asrretry" hidden>Réessayer</button><button type="button" class="link" id="asrstop" hidden>Arrêter l\'écoute</button></div></div>'
     + '<ul class="takes">'
     + S.takes.map((t, i) => '<li class="take" data-id="' + t.id + '"><div class="tk-top">'
       + '<img class="thumb" alt="" data-thumb="' + t.id + '" src="' + (t.thumb || BLANK) + '">'
@@ -1623,8 +1700,8 @@ function viewMontage(v) {
     + '<div class="sub">Hauteur</div><input type="range" id="pos" min="0.55" max="0.82" step="0.01" value="' + s.pos + '" aria-label="Hauteur des sous-titres">'
     + '<div class="sub">Lettres</div><div class="chips">' + chip('upper', 'true', 'MAJUSCULES', s.upper) + chip('upper', 'false', 'minuscules', s.upper) + '</div>'
     + '<div style="margin-top:8px">' + swRow('tics', 'Retirer les tics de langage', '« euh », « du coup », « en fait », « genre », mots répétés', s.tics !== false) + '</div>'
-    + '<div class="sub">Écoute de ta voix</div><div class="chips">' + chip('asrm', 'precise', 'Précise (250 Mo)', asrKey()) + chip('asrm', 'rapide', 'Rapide (80 Mo)', asrKey()) + '</div>'
-    + '<p class="note">Se télécharge une fois, puis tout reste sur ton téléphone. La précise se trompe moins, la rapide écoute environ 3 fois plus vite.</p>'
+    + '<div class="sub">Écoute de ta voix</div><div class="chips">' + chip('asrm', 'rapide', 'Rapide (80 Mo)', asrKey()) + chip('asrm', 'precise', 'Précise (250 Mo)', asrKey()) + '</div>'
+    + '<p class="note">Se télécharge une fois, puis tout reste sur ton téléphone. La rapide marche sur tous les iPhone. La précise se trompe moins mais demande beaucoup de mémoire et 3 fois plus de temps : si elle ne tient pas, l\'app repasse en rapide.</p>'
     + '<div class="capdemo"><div><span id="demo" style="top:' + (s.pos * 100 - 3) + '%;color:' + esc(s.color) + ';font-size:' + (L.font * 150 / 1080 * 1.2).toFixed(1) + 'px">' + (s.upper ? 'LE MILIEU N\'A PLUS DE PATRON' : 'Le milieu n\'a plus de patron') + '</span></div></div>'
     + '</section>'
     + '<section class="card"><div class="lbl">Couleurs de l\'image</div><div class="looks">'
@@ -1656,6 +1733,7 @@ function viewMontage(v) {
     if (inp.dataset.t === 'tics') { autoTexts(); S.plan = null; asrUI(); }
   }));
   $('#asrretry').onclick = asrRetry;
+  $('#asrstop').onclick = asrSkip;
   setBar('Lancer le montage', startMontage, !S.takes.length);
   asrUI();
   asrKick();
@@ -1727,7 +1805,12 @@ async function startMontage() {
   go('video');
   try {
     if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(capFont(60)), sleep(3000)]);
-    if (S.takes.some(asrPending)) { const el = $('#amsg'); if (el) el.textContent = asrMsg() || S.msg; await asrKick(); }
+    if (S.takes.some(asrPending)) {
+      const el = $('#amsg'); if (el) el.textContent = asrMsg() || S.msg;
+      const job = asrKick(); asrUI();
+      await Promise.race([job, new Promise(r => { ASR.onSkip = r; })]);
+      ASR.onSkip = null; autoTexts();
+    }
     await analyse(m => { S.msg = m; const el = $('#amsg'); if (el) el.textContent = m; });
     S.msg = 'Montage…'; const el = $('#amsg'); if (el) el.textContent = S.msg;
     S.plan = makePlan(); S.planKey = planKey();
@@ -1747,7 +1830,9 @@ async function replan() {
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 function viewVideo(v) {
   if (S.vstate === 'analysing') {
-    v.innerHTML = '<div class="progress"><div class="spin"></div><b id="amsg">' + esc(S.msg) + '</b><p class="note">Tout se fait sur ton téléphone, rien n\'est envoyé.</p></div>';
+    v.innerHTML = '<div class="progress"><div class="spin"></div><b id="amsg">' + esc(ASR.job ? asrMsg() : S.msg) + '</b><p class="note">Tout se fait sur ton téléphone, rien n\'est envoyé.</p>'
+      + '<button type="button" class="btn ghost" id="skipAsr" style="margin-top:18px"' + (ASR.job ? '' : ' hidden') + '>Ne pas attendre l\'écoute</button></div>';
+    $('#skipAsr').onclick = asrSkip;
     setBar('', null); return;
   }
   if (S.vstate === 'error' || !S.plan) {
@@ -1885,7 +1970,7 @@ document.addEventListener('click', e => {
   if (g.startsWith('lay:')) { const a = S.assets.find(x => x.id === g.slice(4)); if (a) a.layout = val; b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); return; }
   S.set[g] = val === 'true' ? true : val === 'false' ? false : val;
   saveSet();
-  if (g === 'asrm') { ASR.note = ''; S.plan = null; asrRetry(); asrUI(); }
+  if (g === 'asrm') { S.plan = null; if (ASR.job) asrStop('switch'); else asrRetry(); }
   b.parentNode.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b));
   if (g === 'color') { const cc = $('.sw.custom'); if (cc) cc.classList.remove('on'); const ci = $('#ccol'); if (ci) ci.value = val; }
   updDemo();
@@ -1905,7 +1990,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick };
+if (location.hash === '#debug') window.__studio = { S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
