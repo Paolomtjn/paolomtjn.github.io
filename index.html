@@ -105,7 +105,9 @@ input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);bor
 .lien .btn.wide{margin-bottom:10px}
 #codeOut{margin-top:8px;font-size:13px}
 .note.ok{color:var(--ok)}
-.relire .sc p{margin:0 0 12px;font-size:17px;line-height:1.5}
+.relire textarea.sc{display:block;width:calc(100% + 20px);margin:2px -10px 4px;padding:8px 10px;background:transparent;border:1px solid transparent;border-radius:12px;font-size:17px;line-height:1.5;resize:none;overflow:hidden;cursor:text;transition:background .15s,border-color .15s}
+.relire textarea.sc:hover{background:var(--panel2);border-color:var(--line)}
+.relire textarea.sc:focus{background:var(--panel2);border-color:var(--line);outline:2px solid var(--ink);outline-offset:-1px}
 .bulles{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
 .bulle{margin:0;padding:9px 12px;border-radius:14px;font-size:15px;line-height:1.4;max-width:88%}
 .bulle.moi{align-self:flex-end;background:var(--panel2);color:var(--ink)}
@@ -831,7 +833,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'15' || 0;
+const APP_V = +'16' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -886,11 +888,12 @@ function chatAdd(id, qui, t) { const c = store.get('chat', {}), k = id || 'x'; c
 function chatReset(id) { const c = store.get('chat', {}); delete c[id || 'x']; store.set('chat', c); }
 const relire = () => !!S.script.trim() && S.script !== SAMPLE && store.get('relire', null) === (S.docId || 'x');
 function relireHTML() {
-  const paras = S.script.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean), n = nwords(S.script);
+  const n = nwords(S.script);
   const chat = chatGet(S.docId);
   return '<section class="card relire"><div class="row between"><div class="lbl">Ton script</div><button type="button" class="link" id="editMain">← Retour au texte</button></div>'
-    + '<div class="sc">' + paras.map(x => '<p>' + esc(x) + '</p>').join('') + '</div>'
-    + '<p class="small">' + n + ' mots · environ ' + fmt(Math.round(n / 160 * 60)) + '</p></section>'
+    // the script itself: touch or click in it to fix a word by hand (same box id as step 1, so the drive never writes under his fingers)
+    + '<textarea id="script" class="sc" rows="3" aria-label="Ton script : touche ou clique dedans pour le corriger">' + esc(S.script) + '</textarea>'
+    + '<p class="small"><span id="wc">' + n + ' mots · environ ' + fmt(Math.round(n / 160 * 60)) + '</span> · touche ou clique dans le texte pour le corriger</p></section>'
     + '<section class="card"><label class="lbl" for="ask">Qu\'est-ce que tu as envie de changer ?</label>'
     + (chat.length ? '<div class="bulles">' + chat.map(m => '<p class="bulle ' + (m.qui === 'moi' ? 'moi' : 'ia') + '">' + esc(m.t) + '</p>').join('') + '</div>' : '')
     + '<textarea id="ask" rows="3" placeholder="Enlève le passage sur…, va plus au fond sur…, change l\'accroche… (tu peux dicter avec le micro du clavier)"></textarea>'
@@ -2625,10 +2628,22 @@ function render() {
 }
 
 /* ---------- step 1: text ---------- */
+// the written script grows with its text (no inner scrollbar), also when the window or the font changes
+function growSc() { const s = document.querySelector('.relire textarea.sc'); if (!s) return; s.style.height = 'auto'; s.style.height = (s.scrollHeight + 2) + 'px'; }
+addEventListener('resize', growSc);
+if (document.fonts) document.fonts.ready.then(growSc);
 function viewTexte(v) {
   if (relire()) {
     v.innerHTML = titreHTML() + relireHTML() + infosHTML();
     bindTitre();
+    const sc = $('#script');
+    growSc(); requestAnimationFrame(growSc);
+    sc.addEventListener('input', () => {
+      S.script = sc.value; store.set('script', S.script); S.plan = null;
+      const n = nwords(S.script);
+      $('#wc').textContent = n + ' mots · environ ' + fmt(Math.round(n / 160 * 60));
+      growSc();
+    });
     $('#mkRetouche').onclick = faireRetouche;
     $('#editMain').onclick = () => { store.set('relire', null); render(); };
     const u0 = $('#undoScript');
