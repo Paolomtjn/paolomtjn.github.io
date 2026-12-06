@@ -84,6 +84,17 @@ textarea:focus,input[type=text]:focus{outline:2px solid var(--ink);outline-offse
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:linear-gradient(rgba(11,11,12,0),rgba(11,11,12,.96) 30%);padding-top:18px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .bar .btn{width:100%}
+.docs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.docs li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}
+.docs li:first-child{border-top:0}
+.docs .open{flex:1;min-width:0;text-align:left;background:none;border:0;padding:11px 0;display:flex;flex-direction:column;gap:2px;color:inherit;font:inherit}
+.docs .open b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docs .open small{color:var(--mute);font-size:13px}
+.docs li.on .open b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:8px;vertical-align:1px}
+input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-weight:600;margin-bottom:6px}
+.drv{font-size:13px;color:var(--mute);margin:8px 0 0}
+.drv.bad{color:var(--warn)}
+details.key a{color:var(--ink)}
 .plist{margin:12px 0 0;padding:0;list-style:none;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
 .plist li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
 .plist .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mute)}
@@ -249,7 +260,8 @@ const once = (el, ev, ms = 6000) => new Promise(res => {
 });
 const store = {
   get(k, d) { try { const v = localStorage.getItem('studio:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('studio:' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+  set(k, v) { try { localStorage.setItem('studio:' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } if (store.onText && (k === 'script' || k === 'vrac' || k === 'infos')) store.onText(k); },
+  onText: null,
 };
 const idb = (() => {
   let p = null;
@@ -485,6 +497,7 @@ async function faireScript() {
     if (S.script.trim() && S.script !== SAMPLE) { S.scriptPrev = S.script; store.set('scriptPrev', S.scriptPrev); }
     S.script = parts.join('\n\n'); store.set('script', S.script);
     S.infos = infos; store.set('infos', infos);
+    const cd = curDoc(); if (cd && !String(cd.titre || '').trim() && String(r.titre || '').trim()) { cd.titre = String(r.titre).trim().slice(0, 120); cd.maj = nowIso(); saveDocs(); syncSoon(); }
     S.plan = null;
     V.busy = false; V.msg = 'Script écrit : relis-le, change ce que tu veux, puis filme.'; V.err = false;
     render();
@@ -539,6 +552,269 @@ function infosHTML() {
     + (S.scriptPrev ? '<button type="button" class="link" id="undoScript">Revenir au texte d\'avant</button>' : '')
     + '</section>';
 }
+
+/* ---------- drive: the TikToks shared with the régie (Mac) through the private GitHub repository ----------
+   branch « drive » of Paolomtjn/regie, one file per TikTok: tiktoks/<id>.json (same fields as the régie's TikTok cards,
+   plus the vrac, the pense-bête and the script as one text). The GitHub key stays on the phone. */
+const GH_API = 'https://api.github.com', GH_BRANCH = 'drive', GH_DIR = 'tiktoks';
+const GH_NEW = 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('Studio et Régie')
+  + '&description=' + encodeURIComponent('Le drive entre la régie (Mac) et l\'app du téléphone') + '&target_name=Paolomtjn&expires_in=366&contents=write';
+const GH_README = '# Le drive de la régie et du téléphone\n\nCette branche est remplie toute seule par Régie (sur le Mac) et par l\'app du téléphone : un fichier par TikTok dans `tiktoks/`.\nN\'y touche pas à la main. Les clés (GitHub, Gemini) ne sont jamais ici.\n';
+const ghTok = () => String(store.get('ghToken', '') || '').trim();
+const ghRepo = () => store.get('ghRepo', 'Paolomtjn/regie');
+const b64e = t => { const b = new TextEncoder().encode(t); let x = ''; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+const b64d = x => new TextDecoder().decode(Uint8Array.from(atob(String(x).replace(/\s/g, '')), c => c.charCodeAt(0)));
+async function gh(path, opt) {
+  opt = opt || {};
+  let res;
+  try {
+    res = await fetch(GH_API + '/repos/' + ghRepo() + path, {
+      method: opt.method || 'GET', cache: 'no-store',
+      headers: Object.assign({ Authorization: 'Bearer ' + ghTok(), Accept: 'application/vnd.github+json' }, opt.body ? { 'Content-Type': 'application/json' } : {}),
+      body: opt.body ? JSON.stringify(opt.body) : undefined,
+    });
+  } catch (e) { const er = new Error('pas de réseau'); er.status = 0; throw er; }
+  if (!res.ok) { const er = new Error('GitHub ' + res.status); er.status = res.status; er.limit = res.headers.get('x-ratelimit-remaining') === '0'; throw er; }
+  return res.status === 204 ? null : res.json();
+}
+const nowIso = () => new Date().toISOString();
+const newId = () => (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 12);
+/* the script as one text ↔ the régie's three boxes (accroche, développement, fin) */
+function partsOf(t) {
+  const p = String(t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+  if (p.length < 2) return { accroche: '', corps: p[0] || '', cta: '' };
+  if (p.length === 2) return { accroche: p[0], corps: p[1], cta: '' };
+  return { accroche: p[0], corps: p.slice(1, -1).join('\n\n'), cta: p[p.length - 1] };
+}
+const texteOf = sc => sc ? [sc.accroche, sc.corps, sc.cta].map(x => String(x || '').trim()).filter(Boolean).join('\n\n') : '';
+const docTexte = d => typeof d.texte === 'string' ? d.texte : texteOf(d.script);
+const docTitle = d => String(d.titre || '').trim() || (String(docTexte(d) || d.vrac || '').match(/\S+/g) || []).slice(0, 6).join(' ').replace(/[.,;:!?…]+$/, '') || 'Nouveau TikTok';
+const DRV = { st: '', at: 0, busy: null, again: false, t: 0, quiet: false, all: false, held: new Set() };
+S.docs = store.get('docs', []);
+S.docId = store.get('docId', null);
+let drvKnown = store.get('drvKnown', {});
+let drvHead = store.get('drvHead', null);
+const saveDocs = () => { store.set('docs', S.docs); store.set('docId', S.docId); store.set('drvKnown', drvKnown); store.set('drvHead', drvHead); };
+const curDoc = () => S.docs.find(d => d.id === S.docId && !d.gone) || null;
+const hasText = () => !!((S.script.trim() && S.script !== SAMPLE) || S.vrac.trim());
+const isDirty = d => !drvKnown[d.id] || String(d.maj || '') > String(drvKnown[d.id].maj || '');
+const worthPush = d => !!(docTexte(d).trim() || String(d.vrac || '').trim() || String(d.titre || '').trim());
+function docFromState(d) {
+  const t = S.script === SAMPLE ? '' : S.script;
+  d.texte = t; d.script = partsOf(t); d.vrac = S.vrac; d.infos = S.infos.slice(); d.maj = nowIso(); d.par = 'téléphone';
+}
+if (S.docId && !curDoc()) S.docId = null;
+if (!S.docs.length && hasText()) { const d = { id: newId(), titre: '', statut: 'prepa' }; docFromState(d); S.docs.push(d); S.docId = d.id; saveDocs(); }
+store.onText = () => {
+  if (DRV.quiet) return;
+  let d = curDoc();
+  if (!d) { if (!hasText()) return; d = { id: newId(), titre: '', statut: 'prepa' }; S.docs.push(d); S.docId = d.id; }
+  docFromState(d); saveDocs(); syncSoon(); docsUI();
+};
+function setState(d) {
+  DRV.quiet = true;
+  S.script = d ? docTexte(d) : ''; S.vrac = d ? String(d.vrac || '') : ''; S.infos = d && Array.isArray(d.infos) ? d.infos.map(String) : [];
+  store.set('script', S.script); store.set('vrac', S.vrac); store.set('infos', S.infos);
+  DRV.quiet = false; S.plan = null;
+}
+function openDoc(d) {
+  S.docId = d ? d.id : null; S.scriptPrev = null; store.set('scriptPrev', null);
+  setState(d); saveDocs(); render(); window.scrollTo(0, 0);
+}
+function syncSoon(ms) { clearTimeout(DRV.t); if (ghTok()) DRV.t = setTimeout(syncDocs, ms == null ? 2500 : ms); }
+const editing = () => { const a = document.activeElement; return !!a && ['script', 'vrac', 'titre'].includes(a.id); };
+const differs = (a, b) => docTexte(a).trim() !== docTexte(b).trim() || String(a.vrac || '').trim() !== String(b.vrac || '').trim();
+const copyOf = (d, why) => Object.assign({}, d, { id: newId(), titre: docTitle(d) + ' (' + why + ')', maj: nowIso(), gone: undefined });
+async function ghHead() {
+  try { return (await gh('/git/ref/heads/' + GH_BRANCH)).object.sha; } catch (e) { if (e.status !== 404) throw e; }
+  await gh(''); // 404 here: the key cannot see the repository
+  const t = await gh('/git/trees', { method: 'POST', body: { tree: [{ path: 'LISEZMOI.md', mode: '100644', type: 'blob', content: GH_README }] } });
+  const c = await gh('/git/commits', { method: 'POST', body: { message: 'Le drive de la régie et du téléphone', tree: t.sha, parents: [] } });
+  try { await gh('/git/refs', { method: 'POST', body: { ref: 'refs/heads/' + GH_BRANCH, sha: c.sha } }); return c.sha; } catch (e) {
+    if (e.status !== 422) throw e;
+    return (await gh('/git/ref/heads/' + GH_BRANCH)).object.sha; // made by the régie at the same moment
+  }
+}
+async function pullDocs(head) {
+  const tree = await gh('/git/trees/' + head + '?recursive=1');
+  const remote = new Map();
+  for (const e of tree.tree || []) { const m = e.type === 'blob' && e.path.match(/^tiktoks\/([A-Za-z0-9_-]+)\.json$/); if (m) remote.set(m[1], e.sha); }
+  let skipped = false, mine = false;
+  DRV.held.clear();
+  for (const [id, sha] of remote) {
+    const k = drvKnown[id];
+    if (k && k.sha === sha) continue;
+    const loc = S.docs.find(x => x.id === id);
+    if (loc && id === S.docId && editing()) { skipped = true; DRV.held.add(id); continue; } // never under his fingers: once he leaves the box
+    let doc;
+    try { doc = JSON.parse(b64d((await gh('/git/blobs/' + sha)).content)); } catch (e) { if (e.status != null) throw e; continue; }
+    if (!doc || typeof doc !== 'object') continue;
+    doc.id = id; delete doc.gone;
+    if (!loc) { S.docs.push(doc); drvKnown[id] = { sha, maj: String(doc.maj || '') }; continue; }
+    if (loc.gone) { S.docs[S.docs.indexOf(loc)] = doc; drvKnown[id] = { sha, maj: String(doc.maj || '') }; continue; } // changed on the Mac after being deleted here: kept
+    if (isDirty(loc) && worthPush(loc)) { // changed on both sides: the newest wins, the other one becomes a copy (nothing is lost)
+      if (String(loc.maj || '') > String(doc.maj || '')) {
+        if (differs(loc, doc)) S.docs.push(copyOf(doc, 'version de la régie'));
+        drvKnown[id] = { sha, maj: k ? k.maj : '' };
+        continue;
+      }
+      if (differs(loc, doc)) S.docs.push(copyOf(loc, 'version du téléphone'));
+    }
+    S.docs[S.docs.indexOf(loc)] = doc; drvKnown[id] = { sha, maj: String(doc.maj || '') };
+    if (id === S.docId) { setState(doc); mine = true; }
+  }
+  for (const id of Object.keys(drvKnown)) {
+    if (remote.has(id)) continue;
+    const loc = S.docs.find(x => x.id === id);
+    const keep = loc && !loc.gone && isDirty(loc);
+    delete drvKnown[id];
+    if (!loc || keep) continue; // changed here after being deleted on the Mac: sent again
+    if (loc.id === S.docId) { if (editing()) { drvKnown[id] = { sha: '', maj: loc.maj }; skipped = true; DRV.held.add(id); continue; } S.docId = null; S.scriptPrev = null; store.set('scriptPrev', null); setState(null); mine = true; }
+    S.docs = S.docs.filter(x => x !== loc);
+  }
+  if (!skipped) drvHead = head;
+  return mine;
+}
+async function pushDocs() {
+  for (const d of S.docs.slice()) {
+    const k = drvKnown[d.id], path = '/contents/' + GH_DIR + '/' + d.id + '.json';
+    if (d.gone) {
+      if (k && k.sha) {
+        try { await gh(path, { method: 'DELETE', body: { message: 'Supprimé sur le téléphone : ' + docTitle(d), sha: k.sha, branch: GH_BRANCH } }); } catch (e) { if (e.status === 409 || e.status === 422) return 'stale'; if (e.status !== 404) throw e; }
+      }
+      delete drvKnown[d.id]; S.docs = S.docs.filter(x => x !== d); saveDocs();
+      continue;
+    }
+    if (!isDirty(d) || !worthPush(d) || DRV.held.has(d.id)) continue;
+    const ver = d.maj = String(d.maj || nowIso()), doc = Object.assign({}, d);
+    delete doc.gone;
+    if (typeof doc.texte !== 'string') doc.texte = texteOf(doc.script);
+    try {
+      const r = await gh(path, { method: 'PUT', body: { message: (k && k.sha ? 'Modifié' : 'Ajouté') + ' sur le téléphone : ' + docTitle(d), content: b64e(JSON.stringify(doc, null, 1) + '\n'), branch: GH_BRANCH, sha: k && k.sha ? k.sha : undefined } });
+      drvKnown[d.id] = { sha: r.content.sha, maj: ver };
+    } catch (e) { if (e.status === 409 || e.status === 422 || e.status === 404) return 'stale'; throw e; }
+    saveDocs();
+  }
+  return 'ok';
+}
+async function syncDocs() {
+  if (!ghTok()) { DRV.st = ''; drvUI(); return; }
+  if (DRV.busy) { DRV.again = true; return DRV.busy; }
+  DRV.busy = (async () => {
+    DRV.st = 'sync'; drvUI();
+    let mine = false;
+    try {
+      let done = false;
+      for (let tour = 0; tour < 4 && !done; tour++) {
+        const head = await ghHead();
+        if (head !== drvHead && await pullDocs(head)) mine = true;
+        done = (await pushDocs()) === 'ok';
+        if (!done) drvHead = null;
+      }
+      DRV.st = done ? 'ok' : 'retry'; if (done) DRV.at = Date.now();
+    } catch (e) {
+      DRV.st = e.status === 401 ? 'auth' : e.status === 403 ? (e.limit ? 'offline' : 'perm') : e.status === 404 ? 'repo' : e.status === 0 ? 'offline' : 'err';
+      console.warn('drive', e);
+    }
+    saveDocs();
+    DRV.busy = null;
+    drvUI(true, mine);
+    if (DRV.again || DRV.st === 'retry') { DRV.again = false; syncSoon(DRV.st === 'retry' ? 4000 : 300); }
+  })();
+  return DRV.busy;
+}
+function drvMsg() {
+  if (!ghTok()) return ['Pas encore relié à la régie : tes TikToks restent sur ce téléphone.', false];
+  const pend = S.docs.filter(d => d.gone || (isDirty(d) && worthPush(d))).length;
+  const hh = new Date(DRV.at).toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' });
+  return ({
+    sync: ['Synchronisation avec la régie…', false],
+    ok: ['Relié à la régie · à jour à ' + hh, false],
+    auth: ['Clé GitHub refusée ou expirée : refais-en une (Relier à la régie, plus bas).', true],
+    perm: ['La clé GitHub ne peut pas écrire dans le dépôt regie : il faut « Contents : Read and write ».', true],
+    repo: ['La clé GitHub n\'a pas accès au dépôt regie : choisis-le dans « Only select repositories ».', true],
+    offline: ['Pas de réseau : ' + (pend ? pend + ' TikTok' + (pend > 1 ? 's partiront' : ' partira') + ' vers la régie au retour du réseau.' : 'synchronisation au retour du réseau.'), true],
+    retry: ['Synchronisation…', false],
+    err: ['La synchronisation a échoué, je réessaie tout à l\'heure.', true],
+  })[DRV.st] || ['Relié à la régie.', false];
+}
+function drvUI(fresh, mine) {
+  const el = $('#drv');
+  if (el) { const [m, bad] = drvMsg(); el.textContent = m; el.classList.toggle('bad', bad); }
+  if (!fresh || S.step !== 'texte') return;
+  if (mine && !editing()) { render(); return; }
+  docsUI();
+}
+function docsHTML() {
+  const ds = S.docs.filter(d => !d.gone).sort((a, b) => String(b.maj || '').localeCompare(String(a.maj || '')));
+  const cur = ds.findIndex(d => d.id === S.docId);
+  if (cur > 0) ds.unshift(ds.splice(cur, 1)[0]);
+  if (!ds.length) return '<li><span class="small" style="padding:10px 0">Aucun TikTok pour l\'instant : ton texte en devient un dès que tu écris.</span></li>';
+  const shown = DRV.all ? ds : ds.slice(0, 5);
+  return shown.map(d => '<li class="' + (d.id === S.docId ? 'on' : '') + '" data-doc="' + esc(d.id) + '"><button type="button" class="open"><b>' + esc(docTitle(d)) + '</b><small>'
+    + (d.maj ? new Date(d.maj).toLocaleDateString('fr', { day: 'numeric', month: 'short' }) + ' · ' : '') + nwords(docTexte(d)) + ' mots'
+    + (d.par === 'ordi' ? ' · écrit sur la régie' : '') + (ghTok() && isDirty(d) && worthPush(d) ? ' · pas encore envoyé' : '') + '</small></button>'
+    + '<button type="button" class="icon" data-ddel aria-label="Supprimer ' + esc(docTitle(d)) + '">✕</button></li>').join('')
+    + (ds.length > 5 ? '<li><button type="button" class="link" id="docsAll">' + (DRV.all ? 'Voir moins' : 'Voir les ' + (ds.length - 5) + ' autres') + '</button></li>' : '');
+}
+function docsUI() {
+  const box = $('#docs'); if (!box) return;
+  box.innerHTML = docsHTML(); bindDocs();
+  const [m, bad] = drvMsg(), el = $('#drv'); if (el) { el.textContent = m; el.classList.toggle('bad', bad); }
+}
+function bindDocs() {
+  $$('#docs [data-doc]').forEach(li => {
+    const d = S.docs.find(x => x.id === li.dataset.doc);
+    li.querySelector('.open').onclick = () => { if (d.id !== S.docId) openDoc(d); };
+    li.querySelector('[data-ddel]').onclick = () => {
+      if (!confirm('Supprimer « ' + docTitle(d) + ' »' + (ghTok() ? ', ici et dans la régie' : '') + ' ?')) return;
+      d.gone = true; d.maj = nowIso();
+      if (!drvKnown[d.id]) S.docs = S.docs.filter(x => x !== d);
+      if (S.docId === d.id) { S.docId = null; S.scriptPrev = null; store.set('scriptPrev', null); setState(null); }
+      saveDocs(); syncSoon(300); render();
+    };
+  });
+  const all = $('#docsAll'); if (all) all.onclick = () => { DRV.all = !DRV.all; docsUI(); };
+}
+function driveHTML() {
+  const cd = curDoc(), has = !!ghTok();
+  return '<section class="card"><div class="lbl">Mes TikToks <button type="button" class="link" id="newDoc">+ Nouveau</button></div>'
+    + '<input class="titre" id="titre" maxlength="120" autocomplete="off" placeholder="Titre de ce TikTok" value="' + esc(cd ? cd.titre || '' : '') + '">'
+    + '<ul class="docs" id="docs">' + docsHTML() + '</ul>'
+    + '<p class="drv" id="drv" role="status"></p>'
+    + '<details class="key" id="drvBox"><summary>' + (has ? 'Lien avec la régie' : 'Relier à la régie (retrouver tes TikToks sur le Mac)') + '</summary>'
+    + '<ol><li>Touche <a href="' + GH_NEW + '" target="_blank" rel="noopener">Créer ma clé GitHub</a> (connecte-toi à GitHub si on te le demande).</li>'
+    + '<li>À « Repository access », choisis <b>Only select repositories</b>, puis <b>regie</b>.</li>'
+    + '<li>« Contents » doit être sur <b>Read and write</b> (le lien le règle déjà). Touche <b>Generate token</b> en bas, puis confirme.</li>'
+    + '<li>Copie la clé (elle commence par github_pat_), colle-la ici, puis Enregistrer.</li></ol>'
+    + '<input class="key" id="ghTok" type="password" autocomplete="off" spellcheck="false" placeholder="' + (has ? 'Clé enregistrée (colle une nouvelle pour la changer)' : 'Colle la clé GitHub ici') + '">'
+    + '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" id="saveGh">Enregistrer</button>'
+    + (has ? '<button type="button" class="link" id="syncGh">Synchroniser maintenant</button><button type="button" class="link" id="dropGh">Retirer la clé</button>' : '') + '</div>'
+    + '<p class="note">Colle la même clé dans la régie, sur le Mac : Réglages › Drive avec le téléphone. Elle reste sur tes appareils, jamais dans le dépôt. Les vidéos restent sur le téléphone : seuls les textes voyagent.</p></details>'
+    + '</section>';
+}
+function bindDrive() {
+  bindDocs(); drvUI();
+  $('#newDoc').onclick = () => { const d = { id: newId(), titre: '', statut: 'idee', texte: '', vrac: '', infos: [], maj: nowIso(), par: 'téléphone' }; S.docs.push(d); openDoc(d); $('#titre') && $('#titre').focus(); };
+  const ti = $('#titre');
+  if (ti) ti.addEventListener('input', () => {
+    let d = curDoc();
+    if (!d) { d = { id: newId(), titre: '', statut: 'idee' }; docFromState(d); S.docs.push(d); S.docId = d.id; }
+    d.titre = ti.value; d.maj = nowIso(); saveDocs(); syncSoon(); const b = $('#docs li.on .open b'); if (b) b.textContent = docTitle(d); });
+  $('#saveGh').onclick = () => {
+    const v = $('#ghTok').value.trim();
+    const el = $('#drv');
+    if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(v)) { if (el) { el.textContent = 'Ce n\'est pas une clé GitHub complète : elle commence par github_pat_. Copie-la en entier.'; el.classList.add('bad'); } return; }
+    store.set('ghToken', v); drvHead = null; saveDocs(); DRV.st = 'sync'; render(); $('#drvBox').open = true; syncDocs();
+  };
+  const sy = $('#syncGh'); if (sy) sy.onclick = () => { drvHead = null; syncDocs(); };
+  const dr = $('#dropGh'); if (dr) dr.onclick = () => { if (!confirm('Retirer la clé GitHub de ce téléphone ? Tes TikToks restent ici, ils ne se synchronisent plus.')) return; store.set('ghToken', ''); DRV.st = ''; render(); };
+}
+setInterval(() => { if (!document.hidden && ghTok()) syncDocs(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncSoon(400); });
+window.addEventListener('online', () => syncSoon(400));
+document.addEventListener('focusout', e => { if (e.target && ['script', 'vrac', 'titre'].includes(e.target.id) && DRV.held.size) syncSoon(300); });
+syncSoon(800);
 
 /* ---------- text ---------- */
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’]/g, "'").replace(/[^a-z0-9']+/g, ' ').trim();
@@ -1763,7 +2039,7 @@ function render() {
 function viewTexte(v) {
   const ps = passages();
   const secs = Math.round(nwords(S.script) / 150 * 60);
-  v.innerHTML = vracHTML() + '<section class="card">'
+  v.innerHTML = driveHTML() + vracHTML() + '<section class="card">'
     + '<label class="lbl" for="script">Ton texte</label>'
     + '<textarea id="script" rows="8" placeholder="Écris ou colle ton texte. Laisse vide pour improviser.">' + esc(S.script) + '</textarea>'
     + '<div class="row between"><span class="small" id="wc">' + nwords(S.script) + ' mots · environ ' + fmt(secs) + '</span><button type="button" class="link" id="clear">Effacer</button></div>'
@@ -1783,7 +2059,7 @@ function viewTexte(v) {
     setBar(nwords(S.script) ? 'Filmer' : 'Filmer sans texte', () => go('filmer'));
   });
   $('#clear').onclick = () => { S.script = ''; store.set('script', ''); render(); $('#script').focus(); };
-  bindVrac();
+  bindVrac(); bindDrive();
   const u = $('#undoScript');
   if (u) u.onclick = () => { const cur = S.script; S.script = S.scriptPrev || ''; S.scriptPrev = cur; store.set('script', S.script); store.set('scriptPrev', cur); S.plan = null; render(); };
   setBar(nwords(S.script) ? 'Filmer' : 'Filmer sans texte', () => go('filmer'));
@@ -2321,7 +2597,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
+if (location.hash === '#debug') window.__studio = { syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
