@@ -96,6 +96,13 @@ textarea:focus,input[type=text]:focus{outline:2px solid var(--ink);outline-offse
 input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-weight:600;margin-bottom:6px}
 .drv{font-size:13px;color:var(--mute);margin:8px 0 0}
 .drv.bad{color:var(--warn)}
+h1{cursor:pointer}
+.steps button svg{display:block}
+.back{display:inline-block;margin:0 0 10px;font-weight:600;font-size:15px}
+.docs .open small .ok{color:var(--ok)}
+.lien ol{margin:6px 0 12px;padding-left:20px;font-size:14px;line-height:1.5;color:var(--mute)}
+.lien .btn.wide{margin-bottom:10px}
+#codeOut{margin-top:8px;font-size:13px}
 .note.ok{color:var(--ok)}
 .relire .sc p{margin:0 0 12px;font-size:17px;line-height:1.5}
 .bulles{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
@@ -223,8 +230,9 @@ input[type=range]{width:100%;accent-color:var(--ink);height:32px}
 </style>
 
 <header class="top"><div class="wrap">
-  <h1>Studio<i></i></h1>
+  <h1 id="brand" title="Mes vidéos">Studio<i></i></h1>
   <nav class="steps" id="steps">
+    <button type="button" data-step="projets" aria-label="Mes vidéos"><b><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 7.2 8 2l6 5.2V14h-4v-4H6v4H2z" fill="currentColor"/></svg></b><span>Vidéos</span></button>
     <button type="button" data-step="texte"><b>1</b><span>Texte</span></button>
     <button type="button" data-step="filmer"><b>2</b><span>Filmer</span></button>
     <button type="button" data-step="montage"><b>3</b><span>Montage</span></button>
@@ -718,7 +726,7 @@ function poserScript(job, r, par) {
     target.texte = texte; target.script = partsOf(texte); target.infos = infos;
     if (!String(target.titre || '').trim() && titre) target.titre = titre;
     target.maj = nowIso(); target.par = 'téléphone'; saveDocs(); syncSoon();
-    V.msg = (job.retouche ? 'Script changé' : 'Script écrit') + qui + ' dans « ' + docTitle(target) + ' » : ouvre-le dans Mes TikToks.';
+    V.msg = (job.retouche ? 'Script changé' : 'Script écrit') + qui + ' dans « ' + docTitle(target) + ' » : ouvre-le dans Mes vidéos.';
     store.set('relire', target.id);
     render(); return;
   }
@@ -961,6 +969,9 @@ let drvKnown = store.get('drvKnown', {});
 let drvHead = store.get('drvHead', null);
 const saveDocs = () => { store.set('docs', S.docs); store.set('docId', S.docId); store.set('drvKnown', drvKnown); store.set('drvHead', drvHead); };
 const curDoc = () => S.docs.find(d => d.id === S.docId && !d.gone) || null;
+// the takes stay on the device where they were filmed (too heavy for the drive): how many per video, and the videos already made
+const prisesDe = id => +(store.get('prises', {})[id] || 0);
+const faiteDe = id => !!store.get('faites', {})[id];
 const hasText = () => !!((S.script.trim() && S.script !== SAMPLE) || S.vrac.trim());
 const isDirty = d => !drvKnown[d.id] || String(d.maj || '') > String(drvKnown[d.id].maj || '');
 const worthPush = d => !!(docTexte(d).trim() || String(d.vrac || '').trim() || String(d.titre || '').trim());
@@ -973,7 +984,7 @@ if (!S.docs.length && hasText()) { const d = { id: newId(), titre: '', statut: '
 store.onText = () => {
   if (DRV.quiet) return;
   let d = curDoc();
-  if (!d) { if (!hasText()) return; d = { id: newId(), titre: '', statut: 'prepa' }; S.docs.push(d); S.docId = d.id; }
+  if (!d) { if (!hasText()) return; d = { id: newId(), titre: '', statut: 'prepa' }; S.docs.push(d); S.docId = d.id; if (!S.takes.length) S.takesDoc = d.id; }
   docFromState(d); saveDocs(); syncSoon(); docsUI();
 };
 function setState(d) {
@@ -982,9 +993,13 @@ function setState(d) {
   store.set('script', S.script); store.set('vrac', S.vrac); store.set('infos', S.infos);
   DRV.quiet = false; S.plan = null;
 }
-function openDoc(d) {
+function openDoc(d, step) {
   S.docId = d ? d.id : null; S.scriptPrev = null; store.set('scriptPrev', null);
-  setState(d); saveDocs(); render(); window.scrollTo(0, 0);
+  setState(d); saveDocs();
+  if (d) { const vu = store.get('vus', {}); vu[d.id] = nowIso(); store.set('vus', vu); }
+  if ((d ? d.id : null) !== S.takesDoc) { quitterPrises(); S.takesDoc = d ? d.id : null; restoreTakes(); }
+  if (step) { go(step); return; }
+  render(); window.scrollTo(0, 0);
 }
 function syncSoon(ms) { clearTimeout(DRV.t); if (ghTok()) DRV.t = setTimeout(syncDocs, ms == null ? 2500 : ms); }
 const editing = () => { const a = document.activeElement; return !!a && ['script', 'vrac', 'titre'].includes(a.id); };
@@ -1038,10 +1053,11 @@ async function pullDocs(head) {
   for (const id of Object.keys(drvKnown)) {
     if (remote.has(id)) continue;
     const loc = S.docs.find(x => x.id === id);
-    const keep = loc && !loc.gone && isDirty(loc);
+    const keep = loc && !loc.gone && (isDirty(loc) || prisesDe(id) > 0);
     delete drvKnown[id];
     if (!loc || keep) continue; // changed here after being deleted on the Mac: sent again
     if (loc.id === S.docId) { if (editing()) { drvKnown[id] = { sha: '', maj: loc.maj }; skipped = true; DRV.held.add(id); continue; } S.docId = null; S.scriptPrev = null; store.set('scriptPrev', null); setState(null); mine = true; }
+    if (loc.id === S.takesDoc && !S.takes.length) S.takesDoc = null;
     S.docs = S.docs.filter(x => x !== loc);
   }
   if (!skipped) drvHead = head;
@@ -1083,7 +1099,7 @@ async function syncDocs() {
         done = (await pushDocs()) === 'ok';
         if (!done) drvHead = null;
       }
-      DRV.st = done ? 'ok' : 'retry'; if (done) { DRV.at = Date.now(); robotMenage(); }
+      DRV.st = done ? 'ok' : 'retry'; if (done) { DRV.at = Date.now(); robotMenage(); robotVerifie(); }
     } catch (e) {
       DRV.st = e.status === 401 ? 'auth' : e.status === 403 ? (e.limit ? 'offline' : 'perm') : e.status === 404 ? 'repo' : e.status === 0 ? 'offline' : 'err';
       console.warn('drive', e);
@@ -1095,93 +1111,201 @@ async function syncDocs() {
   })();
   return DRV.busy;
 }
+async function robotVerifie() {
+  // only while not known: the robot's last answer in the drive's history says if it has the key
+  if (!store.get('robotWf', false) || store.get('robotCle', null) !== null || Date.now() - (DRV.robotVu || 0) < 10 * 60000) return;
+  DRV.robotVu = Date.now();
+  try {
+    const cs = await gh('/commits?sha=' + GH_BRANCH + '&per_page=50');
+    const last = (cs || []).map(c => String(c && c.commit && c.commit.message || '')).find(m => /^(Script (écrit|changé) par le robot|Le robot n'a pas pu écrire le script)/.test(m));
+    if (last && /^Script/.test(last) && store.get('robotCle', null) === null) { store.set('robotCle', true); robotUI(); }
+  } catch (e) { /* not important: the box stays */ }
+}
 function drvMsg() {
-  if (!ghTok()) return ['Pas encore relié à la régie : tes TikToks restent sur ce téléphone.', false];
+  if (!ghTok()) return ['Pas encore relié : tes vidéos restent sur cet appareil.', false];
   const pend = S.docs.filter(d => d.gone || (isDirty(d) && worthPush(d))).length;
   const hh = new Date(DRV.at).toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' });
   return ({
-    sync: ['Synchronisation avec la régie…', false],
-    ok: ['Relié à la régie · à jour à ' + hh, false],
-    auth: ['Clé GitHub refusée ou expirée : refais-en une (Relier à la régie, plus bas).', true],
+    sync: ['Synchronisation…', false],
+    ok: ['Relié · à jour à ' + hh, false],
+    auth: ['Clé GitHub refusée ou expirée : relie cet appareil à nouveau (juste en dessous).', true],
     perm: ['La clé GitHub ne peut pas écrire dans le dépôt regie : il faut « Contents : Read and write ».', true],
     repo: ['La clé GitHub n\'a pas accès au dépôt regie : choisis-le dans « Only select repositories ».', true],
-    offline: ['Pas de réseau : ' + (pend ? pend + ' TikTok' + (pend > 1 ? 's partiront' : ' partira') + ' vers la régie au retour du réseau.' : 'synchronisation au retour du réseau.'), true],
+    offline: ['Pas de réseau : ' + (pend ? pend + ' vidéo' + (pend > 1 ? 's partiront' : ' partira') + ' vers tes autres appareils au retour du réseau.' : 'synchronisation au retour du réseau.'), true],
     retry: ['Synchronisation…', false],
     err: ['La synchronisation a échoué, je réessaie tout à l\'heure.', true],
-  })[DRV.st] || ['Relié à la régie.', false];
+  })[DRV.st] || ['Relié.', false];
 }
+const lienBad = () => !ghTok() || ['auth', 'perm', 'repo'].includes(DRV.st);
 function drvUI(fresh, mine) {
   const el = $('#drv');
   if (el) { const [m, bad] = drvMsg(); el.textContent = m; el.classList.toggle('bad', bad); }
   robotUI();
-  if (!fresh || S.step !== 'texte') return;
-  if (mine && !editing()) { render(); return; }
-  docsUI();
+  const lc = $('#lien');
+  if (lc && lc.dataset.k !== String(lienBad()) && document.activeElement !== $('#ghTok')) { lc.outerHTML = lienHTML(); bindLien(); }
+  if (!fresh) return;
+  if (S.step === 'projets') { docsUI(); return; }
+  if (S.step === 'texte' && mine && !editing()) { if (!curDoc()) go('projets'); else render(); }
+}
+/* ---------- home: « Mes vidéos » ---------- */
+function etatDoc(d) {
+  const j = store.get('vracJob', null);
+  if (j && j.doc === d.id) return 'Script en cours d\'écriture…';
+  if (faiteDe(d.id)) return '<span class="ok">Vidéo faite ✓</span>';
+  const n = prisesDe(d.id), w = nwords(docTexte(d));
+  if (n) return n + (n > 1 ? ' prises filmées' : ' prise filmée');
+  if (w) return 'Script prêt · ' + w + ' mots';
+  if (String(d.vrac || '').trim()) return 'Vrac, pas encore de script';
+  return 'Vide';
 }
 function docsHTML() {
-  const ds = S.docs.filter(d => !d.gone).sort((a, b) => String(b.maj || '').localeCompare(String(a.maj || '')));
-  const cur = ds.findIndex(d => d.id === S.docId);
-  if (cur > 0) ds.unshift(ds.splice(cur, 1)[0]);
-  if (!ds.length) return '<li><span class="small" style="padding:10px 0">Aucun TikTok pour l\'instant : ton texte en devient un dès que tu écris.</span></li>';
-  const shown = DRV.all ? ds : ds.slice(0, 5);
-  return shown.map(d => '<li class="' + (d.id === S.docId ? 'on' : '') + '" data-doc="' + esc(d.id) + '"><button type="button" class="open"><b>' + esc(docTitle(d)) + '</b><small>'
-    + (d.maj ? new Date(d.maj).toLocaleDateString('fr', { day: 'numeric', month: 'short' }) + ' · ' : '') + nwords(docTexte(d)) + ' mots'
+  const vu = store.get('vus', {}), t = d => [String(d.maj || ''), String(vu[d.id] || '')].sort().pop();
+  const ds = S.docs.filter(d => !d.gone).sort((a, b) => t(b).localeCompare(t(a)));
+  if (!ds.length) return '<li><span class="small" style="padding:10px 0">Aucune vidéo pour l\'instant : touche « Nouvelle vidéo ».</span></li>';
+  return ds.map(d => '<li data-doc="' + esc(d.id) + '"><button type="button" class="open"><b>' + esc(docTitle(d)) + '</b><small>'
+    + (d.maj ? new Date(d.maj).toLocaleDateString('fr', { day: 'numeric', month: 'short' }) + ' · ' : '') + etatDoc(d)
     + (d.par === 'ordi' ? ' · écrit sur la régie' : '') + (ghTok() && isDirty(d) && worthPush(d) ? ' · pas encore envoyé' : '') + '</small></button>'
-    + '<button type="button" class="icon" data-ddel aria-label="Supprimer ' + esc(docTitle(d)) + '">✕</button></li>').join('')
-    + (ds.length > 5 ? '<li><button type="button" class="link" id="docsAll">' + (DRV.all ? 'Voir moins' : 'Voir les ' + (ds.length - 5) + ' autres') + '</button></li>' : '');
+    + '<button type="button" class="icon" data-ddel aria-label="Supprimer ' + esc(docTitle(d)) + '">✕</button></li>').join('');
 }
 function docsUI() {
   const box = $('#docs'); if (!box) return;
   box.innerHTML = docsHTML(); bindDocs();
   const [m, bad] = drvMsg(), el = $('#drv'); if (el) { el.textContent = m; el.classList.toggle('bad', bad); }
 }
+const occupe = () => S.vstate === 'analysing' || PH.busy || !!(engine && engine.rec);
+function ouvrir(d) {
+  if (d.id !== S.docId && occupe()) { toast('Attends la fin du montage (ou de la recherche de photos) avant d\'ouvrir une autre vidéo.', 3500); return; }
+  const j = store.get('vracJob', null);
+  openDoc(d, (j && j.doc === d.id) || !(d.id === S.takesDoc ? S.takes.length : prisesDe(d.id)) ? 'texte' : 'montage');
+}
+function nouvelleVideo() {
+  if (occupe()) { toast('Attends la fin du montage (ou de la recherche de photos).', 3500); return; }
+  const d = { id: newId(), titre: '', statut: 'idee', texte: '', vrac: '', infos: [], maj: nowIso(), par: 'téléphone' };
+  S.docs.push(d); openDoc(d, 'texte');
+}
 function bindDocs() {
   $$('#docs [data-doc]').forEach(li => {
     const d = S.docs.find(x => x.id === li.dataset.doc);
-    li.querySelector('.open').onclick = () => { if (d.id !== S.docId) openDoc(d); };
+    li.querySelector('.open').onclick = () => ouvrir(d);
     li.querySelector('[data-ddel]').onclick = () => {
-      if (!confirm('Supprimer « ' + docTitle(d) + ' »' + (ghTok() ? ', ici et dans la régie' : '') + ' ?')) return;
+      const n = d.id === S.takesDoc ? S.takes.length : prisesDe(d.id);
+      if (d.id === S.takesDoc && n && occupe()) { toast('Attends la fin du montage.'); return; }
+      if (!confirm('Supprimer « ' + docTitle(d) + ' »' + (n ? ' et ' + (n > 1 ? 'ses ' + n + ' prises filmées' : 'sa prise filmée') : '') + (ghTok() ? ', ici et sur tes autres appareils' : '') + ' ?')) return;
       d.gone = true; d.maj = nowIso();
       if (!drvKnown[d.id]) S.docs = S.docs.filter(x => x !== d);
       if (S.docId === d.id) { S.docId = null; S.scriptPrev = null; store.set('scriptPrev', null); setState(null); }
+      oublierPrises(d.id); chatReset(d.id);
       saveDocs(); syncSoon(300); render();
     };
   });
-  const all = $('#docsAll'); if (all) all.onclick = () => { DRV.all = !DRV.all; docsUI(); };
 }
-function driveHTML() {
-  const cd = curDoc(), has = !!ghTok();
-  return '<section class="card"><div class="lbl">Mes TikToks <button type="button" class="link" id="newDoc">+ Nouveau</button></div>'
-    + '<input class="titre" id="titre" maxlength="120" autocomplete="off" placeholder="Titre de ce TikTok" value="' + esc(cd ? cd.titre || '' : '') + '">'
-    + '<ul class="docs" id="docs">' + docsHTML() + '</ul>'
-    + '<p class="drv" id="drv" role="status"></p><div id="robotBox"></div>'
-    + '<details class="key" id="drvBox"><summary>' + (has ? 'Lien avec la régie' : 'Relier à la régie (retrouver tes TikToks sur le Mac)') + '</summary>'
-    + '<ol><li>Touche <a href="' + GH_NEW + '" target="_blank" rel="noopener">Créer ma clé GitHub</a> (connecte-toi à GitHub si on te le demande).</li>'
-    + '<li>À « Repository access », choisis <b>Only select repositories</b>, puis <b>regie</b>.</li>'
-    + '<li>« Contents » doit être sur <b>Read and write</b> (le lien le règle déjà). Touche <b>Generate token</b> en bas, puis confirme.</li>'
-    + '<li>Copie la clé (elle commence par github_pat_), colle-la ici, puis Enregistrer.</li></ol>'
-    + '<input class="key" id="ghTok" type="password" autocomplete="off" spellcheck="false" placeholder="' + (has ? 'Clé enregistrée (colle une nouvelle pour la changer)' : 'Colle la clé GitHub ici') + '">'
-    + '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" id="saveGh">Enregistrer</button>'
-    + (has ? '<button type="button" class="link" id="syncGh">Synchroniser maintenant</button><button type="button" class="link" id="dropGh">Retirer la clé</button>' : '') + '</div>'
-    + '<p class="note">Colle la même clé dans la régie, sur le Mac : Réglages › Drive avec le téléphone. Elle reste sur tes appareils, jamais dans le dépôt. Les vidéos restent sur le téléphone : seuls les textes voyagent.</p></details>'
-    + '</section>';
+// a video left empty (no text, no vrac, no title, nothing filmed) does not stay in the list
+function videsOut() {
+  const j = store.get('vracJob', null);
+  const out = S.docs.filter(d => !d.gone && !drvKnown[d.id] && !worthPush(d) && !prisesDe(d.id) && !(d.id === S.takesDoc && S.takes.length) && !(j && j.doc === d.id));
+  if (!out.length) return;
+  S.docs = S.docs.filter(d => !out.includes(d));
+  if (out.some(d => d.id === S.docId)) { S.docId = null; setState(null); }
+  if (out.some(d => d.id === S.takesDoc)) S.takesDoc = null;
+  saveDocs();
 }
-function bindDrive() {
-  bindDocs(); drvUI();
-  $('#newDoc').onclick = () => { const d = { id: newId(), titre: '', statut: 'idee', texte: '', vrac: '', infos: [], maj: nowIso(), par: 'téléphone' }; S.docs.push(d); openDoc(d); $('#titre') && $('#titre').focus(); };
+/* ---------- the top of a video: back home + its title ---------- */
+function titreHTML() {
+  const cd = curDoc();
+  return '<section class="card"><button type="button" class="link back" id="toHome">← Mes vidéos</button>'
+    + '<input class="titre" id="titre" maxlength="120" autocomplete="off" placeholder="Titre de cette vidéo" value="' + esc(cd ? cd.titre || '' : '') + '"></section>';
+}
+function bindTitre() {
+  $('#toHome').onclick = () => go('projets');
   const ti = $('#titre');
   if (ti) ti.addEventListener('input', () => {
     let d = curDoc();
-    if (!d) { d = { id: newId(), titre: '', statut: 'idee' }; docFromState(d); S.docs.push(d); S.docId = d.id; }
-    d.titre = ti.value; d.maj = nowIso(); saveDocs(); syncSoon(); const b = $('#docs li.on .open b'); if (b) b.textContent = docTitle(d); });
-  $('#saveGh').onclick = () => {
-    const v = $('#ghTok').value.trim();
-    const el = $('#drv');
-    if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(v)) { if (el) { el.textContent = 'Ce n\'est pas une clé GitHub complète : elle commence par github_pat_. Copie-la en entier.'; el.classList.add('bad'); } return; }
-    store.set('ghToken', v); drvHead = null; saveDocs(); DRV.st = 'sync'; render(); $('#drvBox').open = true; syncDocs();
+    if (!d) { d = { id: newId(), titre: '', statut: 'idee' }; docFromState(d); S.docs.push(d); S.docId = d.id; if (!S.takes.length) S.takesDoc = d.id; }
+    d.titre = ti.value; d.maj = nowIso(); saveDocs(); syncSoon();
+  });
+}
+/* ---------- linking a device: one code to copy on a linked device, to paste on the other ---------- */
+const CODE_RE = /^STUDIO-([A-Za-z0-9_-]{20,})$/i;
+function faireCode() {
+  const o = { gh: ghTok() };
+  if (gemKey()) o.gem = gemKey();
+  if (ghRepo() !== 'Paolomtjn/regie') o.repo = ghRepo();
+  if (store.get('robotCle', null) === true) o.robot = 1;
+  return 'STUDIO-' + b64e(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function lireCode(v) {
+  const m = String(v || '').replace(/\s+/g, '').match(CODE_RE);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(b64d(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (!o || typeof o.gh !== 'string') return null;
+    return { gh: o.gh.trim(), gem: typeof o.gem === 'string' ? o.gem.trim() : '', repo: typeof o.repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(o.repo) ? o.repo : '', robot: !!o.robot };
+  } catch (e) { return null; }
+}
+function relier(v) {
+  v = String(v || '').trim().replace(/\s+/g, '');
+  const el = $('#drv'), dire = m => { if (el) { el.textContent = m; el.classList.add('bad'); el.scrollIntoView({ block: 'center' }); } };
+  const c = lireCode(v);
+  if (!c && /^STUDIO-/i.test(v)) { dire('Ce code est coupé : sur l\'autre appareil, touche à nouveau « Copier le code », puis recolle-le ici.'); return false; }
+  const tok = c ? c.gh : v;
+  if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(tok)) { dire('Ce n\'est pas un code Studio (STUDIO-…) ni une clé GitHub (github_pat_…) : copie-le en entier.'); return false; }
+  store.set('ghToken', tok);
+  if (c && c.repo) store.set('ghRepo', c.repo);
+  if (c && c.gem && !gemKey()) store.set('gemKey', c.gem);
+  if (c && c.robot) store.set('robotCle', true);
+  drvHead = null; DRV.robotVu = 0; saveDocs(); DRV.st = 'sync'; render(); syncDocs();
+  return true;
+}
+function lienHTML() {
+  const bad = lienBad();
+  if (!bad) return '<section class="card lien" id="lien" data-k="false"><details class="key" id="drvBox" style="margin:0;border:0;padding:0"><summary>Relier un autre appareil</summary>'
+    + '<ol><li>Ici, touche <b>Copier le code</b>.</li><li>Sur l\'autre appareil, ouvre Studio, puis <b>Mes vidéos</b> › <b>Relier cet appareil</b> › <b>Coller le code</b>.</li></ol>'
+    + '<div class="row"><button type="button" class="btn ghost" id="copyLien">Copier le code</button>' + (navigator.share ? '<button type="button" class="link" id="shareLien">Envoyer…</button>' : '') + '</div>'
+    + '<input class="key" id="codeOut" readonly hidden>'
+    + '<p class="note">Avec le même compte Apple, ce que tu copies sur un appareil se colle sur l\'autre. Le code contient tes clés GitHub et Gemini : ne le donne à personne d\'autre.</p>'
+    + '<div class="row" style="margin-top:8px"><button type="button" class="link" id="syncGh">Synchroniser maintenant</button><button type="button" class="link" id="dropGh">Délier cet appareil</button></div>'
+    + '</details><div id="robotBox"></div></section>';
+  return '<section class="card lien" id="lien" data-k="true"><div class="lbl">Relier cet appareil</div>'
+    + '<p class="note" style="margin-top:0">Pour retrouver ici les vidéos de tes autres appareils (iPhone, iPad, la régie sur le Mac).</p>'
+    + '<ol><li>Sur l\'appareil déjà relié, ouvre Studio, puis <b>Mes vidéos</b> › <b>Relier un autre appareil</b> › <b>Copier le code</b>.</li><li>Ici, touche <b>Coller le code</b>.</li></ol>'
+    + '<button type="button" class="btn wide" id="pasteLien">Coller le code</button>'
+    + '<input class="key" id="ghTok" type="password" autocomplete="off" spellcheck="false" placeholder="… ou colle le code ici">'
+    + '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" id="saveGh">Relier</button>' + (ghTok() ? '<button type="button" class="link" id="dropGh">Délier cet appareil</button>' : '') + '</div>'
+    + '<details class="key"><summary>Aucun appareil n\'est encore relié ?</summary>'
+    + '<ol><li>Touche <a href="' + GH_NEW + '" target="_blank" rel="noopener">Créer ma clé GitHub</a> (connecte-toi à GitHub si on te le demande).</li>'
+    + '<li>À « Repository access », choisis <b>Only select repositories</b>, puis <b>regie</b>.</li>'
+    + '<li>« Contents » doit être sur <b>Read and write</b> (le lien le règle déjà). Touche <b>Generate token</b> en bas, puis confirme.</li>'
+    + '<li>Copie la clé (elle commence par github_pat_), colle-la dans la case juste au-dessus, puis Relier.</li></ol>'
+    + '<p class="note">Ensuite, pour tes autres appareils, plus besoin de GitHub : « Copier le code » ici, « Coller le code » là-bas. La clé reste sur tes appareils, jamais dans le dépôt. Les vidéos filmées restent sur l\'appareil qui les a filmées : seuls les textes voyagent.</p></details>'
+    + '</section>';
+}
+function bindLien() {
+  const sv = $('#saveGh'); if (sv) sv.onclick = () => relier($('#ghTok').value);
+  const pa = $('#pasteLien');
+  if (pa) pa.onclick = async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+    if (t && relier(t)) return;
+    if (!t) { const i = $('#ghTok'); i.focus(); const el = $('#drv'); if (el) { el.textContent = 'Touche longuement la case, puis Coller, puis Relier.'; el.classList.add('bad'); } }
   };
+  const cp = $('#copyLien');
+  if (cp) cp.onclick = async () => {
+    const code = faireCode();
+    try { await navigator.clipboard.writeText(code); cp.textContent = 'Code copié ✓'; }
+    catch (e) { const o = $('#codeOut'); o.hidden = false; o.value = code; o.focus(); o.select(); cp.textContent = 'Copie-le à la main ci-dessous'; }
+  };
+  const sh = $('#shareLien'); if (sh) sh.onclick = () => { navigator.share({ text: faireCode() }).catch(() => {}); };
   const sy = $('#syncGh'); if (sy) sy.onclick = () => { drvHead = null; syncDocs(); };
-  const dr = $('#dropGh'); if (dr) dr.onclick = () => { if (!confirm('Retirer la clé GitHub de ce téléphone ? Tes TikToks restent ici, ils ne se synchronisent plus.')) return; store.set('ghToken', ''); DRV.st = ''; render(); };
+  const dr = $('#dropGh'); if (dr) dr.onclick = () => { if (!confirm('Délier cet appareil ? Tes vidéos restent ici, elles ne se synchronisent plus.')) return; store.set('ghToken', ''); DRV.st = ''; render(); };
+}
+function viewProjets(v) {
+  videsOut();
+  v.innerHTML = '<section class="card"><button type="button" class="btn wide" id="newDoc">+ Nouvelle vidéo</button></section>'
+    + '<section class="card"><div class="lbl">Mes vidéos</div><ul class="docs" id="docs">' + docsHTML() + '</ul><p class="drv" id="drv" role="status"></p></section>'
+    + lienHTML();
+  bindDocs(); bindLien(); drvUI();
+  $('#newDoc').onclick = nouvelleVideo;
+  setBar('');
 }
 setInterval(() => { if (!document.hidden && ghTok()) syncDocs(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncSoon(400); });
@@ -2017,7 +2141,15 @@ const readURL = f => new Promise((res, rej) => { const r = new FileReader(); r.o
 
 /* ---------- takes ---------- */
 function saveTakes() {
-  idb.put('meta', 'takes', S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1, dur: t.dur || 0, thumb: t.thumb || '', an: t.an || null })));
+  if (!S.takesDoc) {
+    let d = curDoc();
+    if (!d) { d = { id: newId(), titre: '', statut: 'prepa' }; docFromState(d); S.docs.push(d); S.docId = d.id; saveDocs(); }
+    S.takesDoc = d.id;
+  }
+  idb.put('meta', 'takes:' + S.takesDoc, S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1, dur: t.dur || 0, thumb: t.thumb || '', an: t.an || null })));
+  const p = store.get('prises', {});
+  if (S.takes.length) p[S.takesDoc] = S.takes.length; else delete p[S.takesDoc];
+  store.set('prises', p);
 }
 async function addTake(blob, opt) {
   opt = opt || {};
@@ -2051,20 +2183,59 @@ function removeTake(id) {
   if (i < 0) return;
   dropTake(S.takes[i]); S.takes.splice(i, 1); S.plan = null; saveTakes();
 }
-async function restoreTakes() {
-  const meta = await idb.get('meta', 'takes');
-  if (!Array.isArray(meta) || !meta.length) return;
+let takesGen = 0;
+async function restoreTakes(boot) {
+  const gen = ++takesGen, id = S.takesDoc;
+  if (!id) return;
+  const meta = await idb.get('meta', 'takes:' + id);
+  if (gen !== takesGen || !Array.isArray(meta) || !meta.length) return;
+  const got = [];
   for (const m of meta) {
     const blob = await idb.get('blobs', m.id);
+    if (gen !== takesGen) return;
     if (!blob) continue;
     const tk = Object.assign({ blob, url: URL.createObjectURL(blob), dur: 0, thumb: '', an: null }, m);
     // before transcription existed, prompter takes were saved as "edited" with the script text
     tk.edited = m.ed != null ? !!m.ed : (m.kind === 'live' ? false : !!m.edited);
     if (!tk.script && m.kind === 'live') tk.script = m.text || '';
     if (!tk.asr || tk.asr.v !== ASR_V) tk.asr = null;
-    S.takes.push(tk); fillProbe(tk);
+    got.push(tk);
   }
-  if (S.takes.length) { toast(S.takes.length + (S.takes.length > 1 ? ' prises retrouvées' : ' prise retrouvée')); render(); }
+  if (!got.length) return;
+  S.takes.unshift(...got.filter(t => !S.takes.some(x => x.id === t.id))); got.forEach(fillProbe);
+  if (boot && S.step !== 'projets') toast(S.takes.length + (S.takes.length > 1 ? ' prises retrouvées' : ' prise retrouvée'));
+  render();
+}
+// another video opened: its takes come in, the ones on screen go back to the device's memory (nothing deleted)
+function quitterPrises() {
+  takesGen++;
+  S.takes.forEach(t => { try { URL.revokeObjectURL(t.url); } catch (e) { /* ignore */ } });
+  if (S.result) { try { URL.revokeObjectURL(S.result.url); } catch (e) { /* ignore */ } }
+  autos().forEach(a => { if (a.el && a.el.src && a.el.src.startsWith('blob:')) URL.revokeObjectURL(a.el.src); });
+  Object.assign(S, { takes: [], cur: 0, plan: null, planKey: null, result: null, vstate: 'idle', msg: '', removed: new Set(), assets: [], photosOn: false, havePhotos: null });
+  Object.assign(PH, { msg: '', err: '', pct: 0 });
+}
+async function oublierPrises(id) {
+  const ids = new Set();
+  if (id === S.takesDoc) { S.takes.forEach(t => ids.add(t.id)); quitterPrises(); S.takesDoc = null; }
+  const meta = await idb.get('meta', 'takes:' + id);
+  if (Array.isArray(meta)) meta.forEach(m => ids.add(m.id));
+  ids.forEach(k => idb.del('blobs', k));
+  idb.del('meta', 'takes:' + id);
+  const p = store.get('prises', {}); delete p[id]; store.set('prises', p);
+  const f = store.get('faites', {}); delete f[id]; store.set('faites', f);
+}
+// before v12 the takes were one list for the whole app: they go to the video that was open
+async function migrerPrises() {
+  const old = await idb.get('meta', 'takes');
+  if (!Array.isArray(old)) return;
+  if (old.length) {
+    let d = curDoc();
+    if (!d) { d = { id: newId(), titre: '', statut: 'prepa' }; docFromState(d); S.docs.push(d); S.docId = d.id; saveDocs(); }
+    await idb.put('meta', 'takes:' + d.id, old);
+    const p = store.get('prises', {}); p[d.id] = old.length; store.set('prises', p);
+  }
+  await idb.del('meta', 'takes');
 }
 function autoTexts() {
   const ps = passages();
@@ -2388,6 +2559,11 @@ function setBar(label, fn, disabled) {
   $('#bar').hidden = !label;
 }
 function go(step) {
+  if (step !== 'projets' && !curDoc()) { // every step belongs to a video
+    if (S.takes.length && S.takesDoc && S.docs.some(d => d.id === S.takesDoc && !d.gone)) { S.docId = S.takesDoc; setState(curDoc()); }
+    else { const d = { id: newId(), titre: '', statut: 'idee', texte: '', vrac: '', infos: [], maj: nowIso(), par: 'téléphone' }; docFromState(d); S.docs.push(d); S.docId = d.id; if (!S.takes.length) S.takesDoc = d.id; }
+    saveDocs();
+  }
   if (engine && step !== 'video') engine.release();
   if (S.live && step !== 'filmer') stopLive();
   S.step = step; render(); window.scrollTo(0, 0);
@@ -2399,7 +2575,7 @@ function render() {
     b.disabled = (b.dataset.step === 'montage' || b.dataset.step === 'video') && !S.takes.length;
   });
   const v = $('#view');
-  ({ texte: viewTexte, filmer: viewFilmer, montage: viewMontage, video: viewVideo })[S.step](v);
+  ({ projets: viewProjets, texte: viewTexte, filmer: viewFilmer, montage: viewMontage, video: viewVideo })[S.step](v);
   if (crashNote && (S.step === 'montage' || S.step === 'video')) {
     const n = document.createElement('section');
     n.className = 'card crash'; n.setAttribute('role', 'status');
@@ -2412,7 +2588,8 @@ function render() {
 /* ---------- step 1: text ---------- */
 function viewTexte(v) {
   if (relire()) {
-    v.innerHTML = relireHTML() + infosHTML();
+    v.innerHTML = titreHTML() + relireHTML() + infosHTML();
+    bindTitre();
     $('#mkRetouche').onclick = faireRetouche;
     $('#editMain').onclick = () => { store.set('relire', null); render(); };
     const u0 = $('#undoScript');
@@ -2423,7 +2600,7 @@ function viewTexte(v) {
   }
   const ps = passages();
   const secs = Math.round(nwords(S.script) / 160 * 60);
-  v.innerHTML = driveHTML() + vracHTML() + '<section class="card">'
+  v.innerHTML = titreHTML() + vracHTML() + '<section class="card">'
     + '<label class="lbl" for="script">Ton texte</label>'
     + '<textarea id="script" rows="8" placeholder="Écris ou colle ton texte. Laisse vide pour improviser.">' + esc(S.script) + '</textarea>'
     + '<div class="row between"><span class="small" id="wc">' + nwords(S.script) + ' mots · environ ' + fmt(secs) + '</span><button type="button" class="link" id="clear">Effacer</button></div>'
@@ -2446,7 +2623,7 @@ function viewTexte(v) {
   });
   $('#clear').onclick = () => { S.script = ''; store.set('script', ''); render(); $('#script').focus(); };
   $('#toChat').onclick = () => { store.set('relire', S.docId || 'x'); render(); scrollTo(0, 0); };
-  bindVrac(); bindDrive();
+  bindVrac(); bindTitre();
   const u = $('#undoScript');
   if (u) u.onclick = () => { const cur = S.script; S.script = S.scriptPrev || ''; S.scriptPrev = cur; store.set('script', S.script); store.set('scriptPrev', cur); S.plan = null; render(); };
   setBar(nwords(S.script) ? 'Filmer' : 'Filmer sans texte', () => go('filmer'));
@@ -3151,6 +3328,7 @@ async function exportNow() {
     if (S.result) URL.revokeObjectURL(S.result.url);
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
     S.result = { blob, url: URL.createObjectURL(blob), ext, dur: p.total, desc: '' };
+    if (S.takesDoc) { const f = store.get('faites', {}); f[S.takesDoc] = nowIso(); store.set('faites', f); }
   }
   await en.seek(0);
   render();
@@ -3192,6 +3370,7 @@ document.addEventListener('click', e => {
   if (g === 'color') { const cc = $('.sw.custom'); if (cc) cc.classList.remove('on'); const ci = $('#ccol'); if (ci) ci.value = val; }
   updDemo();
 });
+$('#brand').addEventListener('click', () => go('projets'));
 $$('#steps button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.step === 'video' && S.step !== 'video') { startMontage(); return; }
   go(b.dataset.step);
@@ -3207,13 +3386,20 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { go, PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad, PH, chercherPhotos, scheduleAssets, makePlan };
+if (location.hash === '#debug') window.__studio = { go, PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad, PH, chercherPhotos, scheduleAssets, makePlan, openDoc, ouvrir, faireCode, lireCode, relier, prisesDe, idb, robotVerifie };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 liveBind();
+// on opening: « Mes vidéos », except when something is on the way (a script being written, a montage that crashed)
+S.takesDoc = S.docId;
+{
+  const j = store.get('vracJob', null), jd = j && j.doc && S.docs.find(d => d.id === j.doc && !d.gone);
+  if (jd && jd.id !== S.docId) { S.docId = jd.id; setState(jd); saveDocs(); S.takesDoc = S.docId; }
+  S.step = crashNote && curDoc() ? 'montage' : j ? 'texte' : S.docs.some(d => !d.gone) ? 'projets' : 'texte';
+}
 render();
-restoreTakes();
+migrerPrises().then(() => { if (!S.takesDoc) S.takesDoc = S.docId; return restoreTakes(true); }).then(() => { if (S.step === 'projets') docsUI(); });
 })();
 </script>
 </body>
