@@ -831,7 +831,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'14' || 0;
+const APP_V = +'15' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -1317,6 +1317,10 @@ function bindLien() {
   if (pa) pa.onclick = async () => {
     let t = '';
     try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+    if (t && !/STUDIO-|github_pat_|ghp_|gho_/i.test(t)) { // something else was copied here: the code did not arrive from the other device
+      const el = $('#drv'); if (el) { el.textContent = 'Le code n\'est pas arrivé ici : ce qui est copié sur cet appareil est autre chose. Sur l\'appareil relié, touche « Copier le code », puis ici « Coller le code » dans la minute. Ou colle-le à la main dans la case.'; el.classList.add('bad'); }
+      return;
+    }
     if (t && relier(t)) return;
     if (!t) { const i = $('#ghTok'); i.focus(); const el = $('#drv'); if (el) { el.textContent = 'Touche longuement la case, puis Coller, puis Relier.'; el.classList.add('bad'); } }
   };

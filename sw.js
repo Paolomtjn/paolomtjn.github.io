@@ -1,4 +1,4 @@
-const CACHE = 'studio-14';
+const CACHE = 'studio-15';
 const CDN = 'studio-cdn';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE))); self.skipWaiting(); });
