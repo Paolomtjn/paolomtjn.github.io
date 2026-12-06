@@ -336,8 +336,9 @@ const CUTS = { aucune: null, douces: { pre: 0.12, post: 0.32, gap: 0.9, min: 0.3
 const VAD_V = 3; // v3: the start of each shot found to 10 ms, right on the first sound of the word
 const PREROLL = 0.3; // s: how long before the cut the next shot starts rolling (silent)
 const SAFE = 0.025;
-const RING_LAG = 3; // smooth export: the images leave their queue 3 images (100 ms) after the browser shows them
-const REC_DELAY = 0.04; // s: the file's sound delayed to match (measured: sound 10 to 20 ms after the image, like in real life; without it, image late) // s: the next shot is aimed that much before its planned start, never after
+const REC_DELAY = 0; // s: the file's sound delayed to match the images (not needed: the line of images below already puts them in step)
+const Q_DEPTH = 2; // export: images waiting in line before the clock sends them (67 ms: absorbs the irregular rhythm of the video,
+                   // and the sound, which reaches the file ~70 ms after the image is shown, lands right on it) // s: the next shot is aimed that much before its planned start, never after
 const FUNC = new Set("le la les l un une des du de d au aux et ou à a en dans sur pour par avec sans sous chez ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs que qu qui je j tu il elle on nous vous ils elles me m te t se s ne n y mais donc car si".split(' '));
 const OUT_MIMES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 const CAM_MIMES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
@@ -850,7 +851,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'18' || 0;
+const APP_V = +'19' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -2269,7 +2270,9 @@ function drawAsset(ctx, a, t, W, H) {
   const el = a.el, u = (t - a.s) / (a.e - a.s);
   const al = (a.joinIn ? 1 : clamp((t - a.s) / 0.12, 0, 1)) * (a.joinOut ? 1 : clamp((a.e - t) / 0.16, 0, 1)), punch = 1 - easeOut((t - a.s) / 0.3);
   ctx.save(); ctx.globalAlpha = al;
-  if (a.layout === 'plein') drawCover(ctx, el, 0, 0, W, H, (1 + 0.05 * ease(u)) * (1 + 0.05 * punch), false, 0.5);
+  if (a.layout === 'plein') {
+    drawCover(ctx, el, 0, 0, W, H, (1 + 0.05 * ease(u)) * (1 + 0.05 * punch), false, 0.5);
+  }
   else {
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(0, 0, W, H);
     const sw = el.videoWidth || el.naturalWidth || 1, sh = el.videoHeight || el.naturalHeight || 1;
@@ -2283,6 +2286,9 @@ function drawAsset(ctx, a, t, W, H) {
     drawCover(ctx, el, x, y, cw, ch, 1 + 0.03 * ease(u), false, 0.5); ctx.restore();
   }
   ctx.restore();
+  // the camera's flash, right on the click: white, then the photo shows through
+  const fl = a.flash && a.layout === 'plein' ? 1 - (t - a.s) / 0.22 : 0;
+  if (fl > 0 && fl <= 1) { ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * fl * fl).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
 }
 function matchAt(words, trigger) {
   const trig = String(trigger || '').split(/\s+/).map(stem).filter(Boolean);
@@ -2311,6 +2317,7 @@ function matchIdx(words, trigger) {
    - names one after the other: a second pass with 0.8 s of face and 1.6 s photos, then a third where the photos follow each other
      straight, like a fast edit (1.4 s each, 3 in a row at most); the ones left are not shown
    - a photo without a word goes at the start of a sentence, as far as possible from the others */
+const SFX_CAM = ['bipclic', 'clic', 'whooshclic'], SFX_CARD = ['pop', 'bippop', 'snap'];
 const PH_RULE = { head: 1.2, tail: 2, min: 2.2, max: 4, dflt: 3, gap: 2, lead: 0.04, late: 2.5, inSent: 1, tight: { gap: 0.8, min: 1.6 }, chain: { gap: 0, min: 1.4, run: 3 } };
 function scheduleAssets(words, total) {
   if (!S.photosOn || S.havePhotos == null) return [];
@@ -2395,6 +2402,15 @@ function scheduleAssets(words, total) {
   res.sort((p, q) => p.s - q.s);
   // two photos that follow each other straight: a clean cut from one to the next (no fade, one whoosh)
   res.forEach((r, k) => { const nx = res[k + 1]; if (nx && nx.s - r.e < 0.02) { r.e = nx.s; r.joinOut = nx.joinIn = true; } });
+  // its sound: a camera for a full-screen photo (bip bip and the click, with a flash), a pop for a card; never the same twice in a row
+  if (S.set.sfx !== false) {
+    let prev = '', nCam = 0, nCard = 0;
+    res.forEach(r => {
+      const cam = r.layout === 'plein', L = cam ? SFX_CAM : SFX_CARD, n = cam ? nCam++ : nCard++;
+      let k = L[n % L.length]; if (k === prev) k = L[(n + 1) % L.length];
+      r.sfx = k; r.flash = cam; prev = k;
+    });
+  }
   return res;
 }
 
@@ -2642,7 +2658,7 @@ class Engine {
     this.cv = document.createElement('canvas'); this.cv.width = 1080; this.cv.height = 1920;
     this.ctx = this.cv.getContext('2d'); this.ctx.imageSmoothingQuality = 'high';
     this.els = [mkVid(false), mkVid(false)];
-    this.cap = null; // export: the image is sent at a steady 30 images/s, each one just after it is painted
+    this.cap = null; // export: each image is sent to the recorder right after it is painted
     this.ready = [null, null]; this.gains = [];
     this.k = 0; this.t = 0; this.playing = false; this.switching = false; this.drew = false;
     this.ac = null; this.rec = null; this.onTime = null; this.onEnd = null;
@@ -2692,14 +2708,47 @@ class Engine {
     last.connect(this.fx);
     src.start(now, Math.random() * 1.2); src.stop(now + dur + 0.05);
   }
-  /* sound effects on the time line: the whoosh is started a little before the photo so that it peaks right on it */
+  /* the sounds of a camera, made here (nothing to download): a short burst of filtered noise for the clicks, a pure tone for the beeps */
+  burst(at, vol, f, q, dec) {
+    const ac = this.ac, src = ac.createBufferSource(); src.buffer = this.noise;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+    const g = ac.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.0015); g.gain.setTargetAtTime(0, at + 0.0015, dec);
+    src.connect(bp); bp.connect(g); g.connect(this.fx);
+    src.start(at, Math.random() * 1.5); src.stop(at + dec * 8 + 0.03);
+  }
+  tone(at, vol, f0, f1, dur, type) {
+    const ac = this.ac, o = ac.createOscillator(); o.type = type || 'sine';
+    o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const g = ac.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.004);
+    g.gain.setValueAtTime(vol, at + Math.max(0.005, dur - 0.015)); g.gain.linearRampToValueAtTime(0, at + dur);
+    o.connect(g); g.connect(this.fx); o.start(at); o.stop(at + dur + 0.02);
+  }
+  bip(at) { this.tone(at, 0.07, 2700, 2700, 0.045, 'triangle'); }   // the focus beep
+  clic(at, v) {   // the shutter: the blade (crisp), then the mirror coming back (duller), each with a small thump
+    this.burst(at, 1 * v, 4200, 1.1, 0.005); this.tone(at, 0.14 * v, 170, 70, 0.05);
+    this.burst(at + 0.07, 0.75 * v, 2400, 1, 0.011); this.tone(at + 0.07, 0.1 * v, 140, 60, 0.06);
+  }
+  pop(at, v) { this.tone(at, 0.12 * v, 1150, 260, 0.075); this.burst(at, 0.5 * v, 1900, 0.8, 0.004); }
+  snap(at, v) { this.burst(at, 1.6 * v, 5200, 0.9, 0.004); this.burst(at + 0.028, 1.2 * v, 2300, 0.9, 0.009); }
+  /* the sound of a photo, right on the instant it shows (the beeps come just before, like a camera that focuses) */
+  photoSfx(kind, at, rise) {
+    switch (kind) {
+      case 'bipclic': this.bip(at - 0.2); this.bip(at - 0.11); this.clic(at, 1); break;
+      case 'clic': this.clic(at, 1); break;
+      case 'whooshclic': this.whoosh(0.55, rise, true); this.clic(at, 0.8); break;
+      case 'pop': this.pop(at, 1); break;
+      case 'bippop': this.bip(at - 0.2); this.bip(at - 0.11); this.pop(at, 0.9); break;
+      case 'snap': this.snap(at, 1); break;
+      default: this.whoosh(0.9, rise, true);
+    }
+  }
+  /* sound effects on the time line: started a little before the photo, so that each sound lands right on it */
   sfxTick(t) {
-    const p = this.p, t0 = this.lastT;
-    if (!this.fx || !p || p.set.sfx === false || t0 == null || t <= t0 || t - t0 > 0.5) return;
+    const p = this.p, t0 = this.lastT, ac = this.ac;
+    if (!this.fx || !p || p.set.sfx === false || t0 == null || t <= t0 || t - t0 > 0.5 || !ac || ac.state !== 'running') return;
     for (const a of p.assets) {
-      const tin = a.s - 0.24, tout = a.e - 0.18;
-      if (t0 < tin && t >= tin) this.whoosh(0.9, a.s - t, true);
-      if (!a.joinOut && t0 < tout && t >= tout) this.whoosh(0.5, a.e - t, false);
+      const tin = a.s - 0.3;
+      if (t0 < tin && t >= tin) this.photoSfx(a.sfx, ac.currentTime + (a.s - t), a.s - t);
     }
   }
   setAudio(on) { if (!this.ac) return; this.wet.gain.value = on ? 1.6 : 0; this.dry.gain.value = on ? 0 : 1; }
@@ -2776,21 +2825,23 @@ class Engine {
     const t = seg.o + Math.max(0, el.currentTime - seg.s);
     if (this.cap) {
       if (!this.capDue(ts)) return;
-      if (this.ring) this.emit();
-      else { this.t = t; this.draw(t); this.send(); this.onTime && this.onTime(t); }
+      // one image of the line goes out at each beat of the clock, in order (painted as the video showed them)
+      if (this.q && (this.q.length || performance.now() - this.lastVF < 70)) { this.pop(); return; }
+      // no image from the video for a while (stalled, or the browser does not tell): painted from the clock
+      this.t = t; this.draw(t); this.send(); this.onTime && this.onTime(t);
       return;
     }
     this.t = t; this.draw(t); this.onTime && this.onTime(t);
   }
   send() { if (this.cap && this.cap.tr) this.cap.tr.requestFrame(); }
-  /* smooth export: each image of the take is painted (subtitles, photos, zoom at ITS time) into a small queue the moment the browser shows it;
-     a steady clock then sends, every 1/30 s, the image whose time is closest to the clock's, 3 images behind.
-     The browser shows the images of a video a little irregularly (17, 33, 50 ms): the queue absorbs that, the file gets every image once,
-     at regular times. The sound of the file is delayed to stay in step (recDelay, REC_DELAY). */
-  ringOn() {
+  /* export: each image of the take is painted (subtitles, photos, zoom at ITS time) the moment the browser shows it, into a short line;
+     a steady clock sends one every 1/30 s, always the oldest of the line: every image once, in order, never one from before,
+     at regular times (TikTok then shows each one once). A take filmed at 60 images/s gives one in two: the phone paints only what
+     goes in the file. */
+  qOn() {
     const p = this.p;
-    this.ring = Array.from({ length: RING_LAG + 4 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x, t: -1 }; });
-    this.ri = 0; this.target = null;
+    this.q = []; this.primed = false; this.lastMT = null; this.lastVF = 0;
+    this.free = Array.from({ length: Q_DEPTH + 4 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x }; });
     for (const el of this.els) {
       if (el._watch) continue;
       el._watch = true;
@@ -2798,29 +2849,29 @@ class Engine {
       el.requestVideoFrameCallback(f);
     }
   }
-  ringOff() { if (this.ring) this.ring.forEach(r => { r.c.width = r.c.height = 1; }); this.ring = null; }
+  qClear() { if (this.q) { this.q.forEach(it => this.free.push(it.slot)); this.q.length = 0; this.primed = false; } }
+  qOff() { if (!this.q) return; this.qClear(); this.free.forEach(sl => { sl.c.width = sl.c.height = 1; }); this.q = null; this.free = null; }
   onVideoFrame(el, mt) {
     const p = this.p;
-    if (!this.ring || !this.playing || this.switching || !p) return;
-    const seg = el._k != null && p.segs[el._k];
-    // only the images of the shot itself: the one that covers its start (it rolled before its cut) up to the last one before its end
-    if (!seg || mt <= seg.s - 1 / 30 || mt >= seg.e) return;
+    if (!this.q || !this.playing || this.switching || !p || el !== this.cur) return;
+    const seg = p.segs[this.k];
+    if (!seg || el._k !== this.k || mt >= seg.e) return;
+    if (this.lastMT != null && mt < this.lastMT + 0.7 / 30) return;   // the image just before (or one of a 60 images/s take): skipped
+    this.lastMT = mt; this.lastVF = performance.now();
+    const slot = this.free.pop() || this.q.shift().slot;   // no room left: the oldest one waiting gives its place
     const t = seg.o + Math.max(0, mt - seg.s);
-    const r = this.ring[this.ri]; this.ri = (this.ri + 1) % this.ring.length;
-    this.draw(t, el, r.x); r.t = t;
+    this.draw(t, el, slot.x, true);
+    this.q.push({ slot, t });
   }
-  emit(drain) {
-    const fr = this.ring.filter(r => r.t >= 0);
-    if (!fr.length) { this.draw(this.t); this.send(); return; }
-    const L = RING_LAG / 30; let newest = -1; for (const r of fr) newest = Math.max(newest, r.t);
-    if (this.target == null) this.target = newest - L; else this.target += 1 / 30;
-    const err = newest - L - this.target;
-    if (drain) this.target = Math.min(this.target, newest);   // the end: the last images of the queue, one by one
-    else if (Math.abs(err) > 1.5 / 30) this.target += Math.round(err * 30) / 30;   // the take went faster or slower (or stalled): back in step
-    let best = fr[0]; for (const r of fr) if (Math.abs(r.t - this.target) < Math.abs(best.t - this.target)) best = r;
+  pop() {
+    const q = this.q;
+    if (!this.primed) { if (q.length < Q_DEPTH) { this.send(); return; } this.primed = true; }   // the line fills up first
+    while (q.length > Q_DEPTH + 2) this.free.push(q.shift().slot);   // the take ran a hair faster than the clock: the oldest goes
+    const it = q.shift();
+    if (!it) { this.primed = false; this.send(); return; }   // none ready: the same image once more, and the line fills up again
     this.ctx.globalAlpha = 1; this.ctx.globalCompositeOperation = 'source-over';
-    this.ctx.drawImage(best.c, 0, 0); this.send();
-    this.t = best.t; this.onTime && this.onTime(best.t);
+    this.ctx.drawImage(it.slot.c, 0, 0); this.free.push(it.slot); this.send();
+    this.t = it.t; this.sfxTick(it.t); this.lastT = it.t; this.onTime && this.onTime(it.t);
   }
   /* export: an image every 1/30 s on a steady clock (the frames of the screen), painted then sent at once:
      the file gets regular images (a player at 30 images/s shows each one once), and the canvas is painted half as often */
@@ -2840,6 +2891,7 @@ class Engine {
     this.lat = clamp(this.lat + (g.s - SAFE - el.currentTime) * 0.5, 0, 0.25); // early or late this time: corrected for the next cut
     this.k = k; this.cur = el;
     if (!this.cap) { const t = g.o + Math.max(0, el.currentTime - g.s); this.t = t; this.draw(t); this.onTime && this.onTime(t); }
+    this.lastMT = null;
     if (k + 1 < p.segs.length) this.ready[(k + 1) % 2] = this.seekEl(this.els[(k + 1) % 2], k + 1, this.preAt(k + 1));
   }
   async advance() {
@@ -2862,7 +2914,7 @@ class Engine {
     await firstFrame(el);
     const seg = p.segs[k];
     this.t = seg.o + Math.max(0, el.currentTime - seg.s); this.draw(this.t);
-    if (this.cap) { if (this.ring) { this.ring.forEach(r => { r.t = -1; }); this.target = null; this.ctx.drawImage(this.cv, 0, 0); } this.send(); this.cap.next = null; }
+    if (this.cap) { this.qClear(); this.send(); this.cap.next = null; this.lastMT = null; this.lastVF = performance.now(); }
     if (this.rec && this.rec.state === 'paused' && !this.held) { try { this.rec.resume(); } catch (e) { /* ignore */ } }
     this.ready[(k + 1) % 2] = this.seekEl(this.els[(k + 1) % 2], k + 1, this.preAt(k + 1));
     this.switching = false;
@@ -2890,7 +2942,7 @@ class Engine {
     if (this.ac && this.ac.state === 'running') this.ac.suspend().catch(() => {});
   }
   assetsPause() { if (this.p) this.p.assets.forEach(a => { if (a.kind === 'video' && !a.el.paused) a.el.pause(); }); }
-  draw(t, el, ctx) {
+  draw(t, el, ctx, quiet) {
     ctx = ctx || this.ctx; el = el || this.cur;
     const p = this.p, W = p.W, H = p.H;
     if (!el || el.readyState < 2) { if (this.drew) return; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawCaps(ctx, t, p); return; }
@@ -2908,6 +2960,7 @@ class Engine {
       if (on) drawAsset(ctx, a, t, W, H);
     }
     drawCaps(ctx, t, p);
+    if (quiet) return;   // painted ahead into the line: its sounds go with it when it is sent
     if (this.playing) this.sfxTick(t);
     this.lastT = t;
   }
@@ -2915,14 +2968,14 @@ class Engine {
     const p = this.p;
     if (!this.cv.captureStream || !window.MediaRecorder) throw new Error('unsupported');
     this.ensureAudio(); this.unlock();
-    // steady images: sent by hand on a steady clock where the browser allows it (else it takes 30 images/s by itself);
-    // taken from the queue of the take's images where the browser tells when it shows one
+    // the images are sent by hand, each one as soon as it is painted, where the browser allows it (else it takes 30 images/s by itself);
+    // painted when the browser shows an image of the take, where it tells when
     let vt = null;
     const tr = this.cv.captureStream(0).getVideoTracks()[0];
     if (tr && typeof tr.requestFrame === 'function') { vt = [tr]; this.cap = { tr, next: null }; }
     else { if (tr) tr.stop(); vt = this.cv.captureStream(30).getVideoTracks(); this.cap = { tr: null, next: null }; }
     const smooth = !!(window.HTMLVideoElement && HTMLVideoElement.prototype.requestVideoFrameCallback) && !store.get('exportSimple', false);
-    if (smooth) this.ringOn();
+    if (smooth) this.qOn();
     if (this.recDelay) this.recDelay.delayTime.value = smooth ? REC_DELAY : 0;
     const at = this.dest ? this.dest.stream.getAudioTracks() : [];
     const mime = pickMime(OUT_MIMES);
@@ -2954,12 +3007,12 @@ class Engine {
     const t0 = performance.now();
     await new Promise(r => { const f = ts => { still(ts); if (performance.now() - t0 < 160) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
     try { await this.play(0); await ended; }
-    catch (e) { this.cap = null; this.ringOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; try { rec.stop(); } catch (x) { /* ignore */ } this.rec = null; this.onTime = prevOnTime; vt.forEach(tr => tr.stop()); throw e; }
-    // the last images still in the queue, then the end of the delayed sound
-    if (this.ring) { const end = performance.now() + 160; await new Promise(r => { const f = ts => { if (this.capDue(ts)) this.emit(true); if (performance.now() < end) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); }
+    catch (e) { this.cap = null; this.qOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; try { rec.stop(); } catch (x) { /* ignore */ } this.rec = null; this.onTime = prevOnTime; vt.forEach(tr => tr.stop()); throw e; }
+    // the last images of the line, then the end of the sound, before the recorder stops
+    if (this.q) { this.primed = true; const end = performance.now() + 250; await new Promise(r => { const f = ts => { if (this.capDue(ts) && this.q.length) this.pop(); if (this.q.length && performance.now() < end) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); }
     await sleep(150);
     rec.stop(); await stopped;
-    this.rec = null; this.cap = null; this.ringOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; this.onTime = prevOnTime;
+    this.rec = null; this.cap = null; this.qOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; this.onTime = prevOnTime;
     vt.forEach(tr => tr.stop());
     if (this.cancelled) return null;
     return new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
@@ -3340,7 +3393,7 @@ function viewMontage(v) {
     + '<div class="sub" style="margin-top:0">Coupes des silences</div><div class="chips">' + chip('cut', 'aucune', 'Aucune', s.cut) + chip('cut', 'douces', 'Douces', s.cut) + chip('cut', 'normales', 'Normales', s.cut) + chip('cut', 'serrees', 'Serrées', s.cut) + '</div>'
     + '<div style="margin-top:8px">' + swRow('motion', 'Mouvements de caméra doux', 'Zooms lents, jamais moins de 5 s chacun', s.motion)
     + swRow('audio', 'Son amélioré', 'Grave coupé, voix compressée et plus présente', s.audio)
-    + swRow('sfx', 'Bruitages', 'Un « whoosh » discret quand une photo arrive et quand elle repart', s.sfx !== false)
+    + swRow('sfx', 'Bruitages', 'Un bruit d\'appareil photo quand une photo arrive (bip bip et clic, pop, flash), jamais deux fois le même de suite', s.sfx !== false)
     + swRow('mirror', 'Image miroir', 'Inverse gauche et droite', s.mirror) + '</div>'
     + '<div class="sub">Qualité</div><div class="chips">' + chip('quality', '1080', '1080p (TikTok)', s.quality) + chip('quality', '720', '720p (plus rapide)', s.quality) + (s.quality === '540' ? chip('quality', '540', '540p (secours)', s.quality) : '') + '</div>'
     + '</section>';
