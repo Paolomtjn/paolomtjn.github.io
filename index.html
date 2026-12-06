@@ -62,6 +62,8 @@ details.key ol{margin:8px 0;padding-left:20px;font-size:14px;line-height:1.5;col
 input.key{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px}
 .vst{font-size:14px;color:var(--mute);margin:10px 0 0;min-height:1em}
 .vst.err{color:var(--warn)}
+.vbar{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;margin-top:12px}
+.vbar i{display:block;height:100%;width:0;background:var(--red);border-radius:3px;transition:width .4s ease}
 .mute{color:var(--mute);font-weight:500;font-size:14px}
 .small{font-size:13px;color:var(--mute)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -331,7 +333,9 @@ function lireJson(t) {
   if (a < 0 || b <= a) throw new Error('pas de JSON dans la réponse');
   return JSON.parse(t.slice(a, b + 1));
 }
-async function gemini(systeme, message, valider) {
+// the request on the way (to see if iOS cut it while Paolo was on another app)
+const GEM = { ctrl: null, t0: 0, last: 0, stream: false, staleMs: 30000 };
+async function gemini(systeme, message, valider, onChars) {
   const key = gemKey();
   if (!key) { const e = new Error('pas de clé'); e.code = 'nokey'; throw e; }
   let last = null;
@@ -339,27 +343,51 @@ async function gemini(systeme, message, valider) {
     for (let essai = 0; essai < 2; essai++) {
       const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 150000);
       try {
+        const stream = !store.get('gemNoStream', false);
+        Object.assign(GEM, { ctrl, t0: Date.now(), last: Date.now(), stream });
         const r = await fetch(GEM_URL, {
           method: 'POST', signal: ctrl.signal,
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-          body: JSON.stringify({ model, messages: [{ role: 'system', content: systeme }, { role: 'user', content: message }], temperature: 0.7, response_format: { type: 'json_object' } }),
+          body: JSON.stringify(Object.assign({ model, messages: [{ role: 'system', content: systeme }, { role: 'user', content: message }], temperature: 0.7, response_format: { type: 'json_object' } }, stream ? { stream: true } : {})),
         });
-        const txt = await r.text();
         if (!r.ok) {
+          const txt = await r.text();
           const bad = r.status === 401 || r.status === 403 || /api.?key|API_KEY_INVALID|permission/i.test(txt.slice(0, 800));
+          if (!bad && stream && r.status === 400) { store.set('gemNoStream', true); essai--; continue; } // no streaming here: ask again, all at once
           const e = new Error(bad ? 'clé refusée' : r.status === 429 ? 'quota atteint' : 'erreur ' + r.status);
           e.code = bad ? 'key' : r.status === 429 ? 'quota' : 'http'; e.status = r.status; throw e;
         }
-        const j = JSON.parse(txt), c = j.choices && j.choices[0];
-        if (c && c.finish_reason === 'length') throw new Error('réponse coupée');
-        const v = lireJson(c && c.message && c.message.content);
+        // read as it comes: « data: {…} » lines (stream), or one JSON answer
+        let raw = '', content = '', fin = null, sse = false, buf = '';
+        const line = l => {
+          l = l.trim(); if (!l.startsWith('data:')) return;
+          sse = true; const d = l.slice(5).trim(); if (!d || d === '[DONE]') return;
+          let j; try { j = JSON.parse(d); } catch (e) { return; }
+          const ch = j.choices && j.choices[0];
+          if (ch && ch.delta && typeof ch.delta.content === 'string') { content += ch.delta.content; if (onChars) onChars(content.length); }
+          if (ch && ch.finish_reason) fin = ch.finish_reason;
+        };
+        if (r.body && r.body.getReader) {
+          const rd = r.body.getReader(), dec = new TextDecoder();
+          for (;;) {
+            const { value, done } = await rd.read();
+            GEM.last = Date.now();
+            if (done) break;
+            const t = dec.decode(value, { stream: true }); raw += t; buf += t;
+            let k; while ((k = buf.indexOf('\n')) >= 0) { line(buf.slice(0, k)); buf = buf.slice(k + 1); }
+          }
+          line(buf);
+        } else { raw = await r.text(); raw.split('\n').forEach(line); }
+        if (!sse) { const j = JSON.parse(raw), c = j.choices && j.choices[0]; content = (c && c.message && c.message.content) || ''; fin = c && c.finish_reason; if (onChars) onChars(content.length); }
+        if (fin === 'length') throw new Error('réponse coupée');
+        const v = lireJson(content);
         if (valider && !valider(v)) throw new Error('réponse incomplète');
         return v;
       } catch (e) {
         last = e.name === 'AbortError' ? Object.assign(new Error('pas de réponse'), { code: 'timeout' }) : e;
         if (last.code === 'key') throw last;
         if (last.code === 'quota' || last.code === 'http') break; // next model
-      } finally { clearTimeout(t); }
+      } finally { clearTimeout(t); if (GEM.ctrl === ctrl) GEM.ctrl = null; }
     }
   }
   if (last && last.message === 'Failed to fetch' || last instanceof TypeError) last = Object.assign(new Error('pas de connexion'), { code: 'net' });
@@ -381,14 +409,14 @@ const SYS_VERTICAL = BASE_IA + `
 
 Tu écris le script d’un TikTok face caméra de Paolo : une vidéo verticale, qu’il lit sur son prompteur pendant qu’il filme. Tu reçois son « vide ton sac » : ses idées, et des infos collées en vrac (extraits d’articles, chiffres, citations). C’est de la matière en vrac : tu la réorganises et tu en fais un script parlé.
 
-RÈGLE N° 0 : SES CONSIGNES D’ABORD. Quand ses notes contiennent une consigne explicite (« --> commence par le match », « j’aimerais finir sur la question des supporters », « pas plus de 1 minute »), tu l’appliques à la lettre, même si elle va contre une autre règle de ce message, durée comprise. Elles sont rappelées en tête de ses notes. Seule exception : jamais de gros mots.
+RÈGLE N° 0 : SES CONSIGNES D’ABORD. Quand ses notes contiennent une consigne explicite (« --> commence par le match », « j’aimerais finir sur la question des supporters »), tu l’appliques à la lettre, même si elle va contre une autre règle de ce message. Elles sont rappelées en tête de ses notes. Deux exceptions : jamais de gros mots, et la durée ne bouge jamais (toujours 1 min 45, voir plus bas) : une consigne de durée ou de longueur ne s’applique pas.
 
 L’ACTUALITÉ : ce que Paolo écrit lui-même (ce qu’il a vu, ses réactions, un score, des minutes de jeu) est plus récent que les articles qu’il colle. Si un article présente un match comme à venir alors que Paolo en parle comme joué, le match A EU LIEU : raconte-le au passé, et présente ce que dit l’article comme datant d’avant ce match.
 
 TON RÔLE, C’EST DE RÉORGANISER SON VRAC, PAS DE LE RÉSUMER NI DE FAIRE UN TRI. RÈGLE N° 1, LA PLUS IMPORTANTE DE TOUTES : TU N’ENLÈVES AUCUNE INFO. Une vidéo verticale est courte : le script garde ce qui raconte le mieux l’histoire, et son pense-bête (« infos ») garde TOUTES les infos de ses notes : chaque chiffre, statistique, date, score, montant, nom, citation, extrait d’article, anecdote, une par ligne, courte et exacte, avec la source entre parenthèses si elle est indiquée. Pas de limite : s’il y a 15 infos, il y a 15 lignes. Chaque idée ou avis de Paolo se retrouve dans le script.
 
 LE FORMAT VERTICAL :
-- Durée : 1 min 45 au maximum à l’oral, soit 280 mots grand maximum ; idéalement 150 à 230 mots.
+- LA DURÉE EST TOUJOURS 1 MIN 45 À L’ORAL, NI PLUS NI MOINS, QUOI QU’IL ARRIVE : 270 à 290 mots en tout (accroche + corps + fin). Compte-les. Si ses notes sont maigres, tu développes ce qu’elles disent (son raisonnement, le contexte, son avis, des relances) sans rien inventer et sans te répéter. Si elles sont riches, le script garde le meilleur et tout le reste va dans le pense-bête.
 - « accroche » : une ou deux phrases, les 3 premières secondes, qui arrêtent le scroll : un constat, un fait, une question, avec de l’énergie, sans effet sensationnaliste. Jamais « Salut tout le monde », jamais de salutation.
 - « corps » : le développement. Une idée par phrase, rythme rapide, des relances pour garder l’attention jusqu’au bout. Des phrases courtes : elles défilent sur son prompteur et deviennent les sous-titres.
 - « fin » : courte et naturelle : son avis tranché, puis une question au public pour les commentaires.
@@ -405,15 +433,50 @@ C’EST DU PARLÉ :
 - TOUT EST EN FRANÇAIS, script et « infos » compris, quelle que soit la langue de ses notes : ce qui est dans une autre langue est TRADUIT fidèlement. Une citation traduite garde ses guillemets et finit par « (traduit de l’anglais) », « (traduit de l’espagnol) », etc.
 - Base-toi uniquement sur ses notes. Si un fait manque, mets [à vérifier : …].
 
-AVANT DE RÉPONDRE, relis ses consignes explicites et vérifie que chacune est appliquée. Reprends ses notes ligne par ligne et vérifie que chaque info est dans le pense-bête : s’il en manque une, ajoute-la. Puis relis ton script comme si tu le disais face caméra : aucune phrase recopiée de ses notes, aucun sigle, aucun nombre écrit en lettres, aucune phrase qui sonne écrite, pas plus de 280 mots.
+AVANT DE RÉPONDRE, relis ses consignes explicites et vérifie que chacune est appliquée. Reprends ses notes ligne par ligne et vérifie que chaque info est dans le pense-bête : s’il en manque une, ajoute-la. Puis relis ton script comme si tu le disais face caméra : aucune phrase recopiée de ses notes, aucun sigle, aucun nombre écrit en lettres, aucune phrase qui sonne écrite. Enfin, compte les mots de l’accroche, du corps et de la fin : entre 270 et 290 (1 min 45). Sinon, allonge ou raccourcis avant de répondre.
 
 Réponds UNIQUEMENT en JSON :
 {"titre":"titre de travail court","accroche":"…","corps":"…","fin":"…","infos":["…","…"]}`;
+const DUREE = { cible: 280, min: 265, max: 295 }; // 1 min 45 à 160 mots par minute
+const SYS_DUREE = BASE_IA + `
+
+Tu ajustes la longueur du script d’un TikTok face caméra de Paolo (vidéo verticale, lue sur son prompteur). Il doit durer 1 min 45 à l’oral, quoi qu’il arrive : entre 270 et 290 mots en tout (accroche + corps + fin).
+- Trop court : allonge-le en développant ce qui est déjà là (son raisonnement, le contexte, son avis, une relance pour garder l’attention), avec les infos de son pense-bête. Tu n’inventes rien et tu ne te répètes pas.
+- Trop long : enlève les redites et les détails secondaires (ils restent dans son pense-bête). Garde l’accroche et la fin.
+- Même ton, mêmes règles : du parlé, des phrases courtes, « je » pour son avis et « on » pour embarquer le public, les nombres en chiffres, tout en français, jamais de gros mots, aucun texte à l’écran ni indication de plan. Ses consignes restent appliquées, sauf sur la durée.
+Avant de répondre, compte les mots : entre 270 et 290.
+Réponds UNIQUEMENT en JSON : {"accroche":"…","corps":"…","fin":"…"}`;
+const motsScript = sc => nwords([sc.accroche, sc.corps, sc.fin].join(' '));
+function messageDuree(sc, infos, vrac, n) {
+  const c = consignesDe(vrac);
+  return [
+    'Le script fait ' + n + ' mots : ' + (n < DUREE.cible ? 'il manque environ ' + (DUREE.cible - n) + ' mots.' : 'il y a environ ' + (n - DUREE.cible) + ' mots de trop.'),
+    c.length && 'Ses consignes (à garder, sauf sur la durée) :\n' + c.map(x => '- ' + x).join('\n'),
+    'Accroche :\n' + sc.accroche, 'Corps :\n' + sc.corps, 'Fin :\n' + sc.fin,
+    infos.length && 'Son pense-bête :\n' + infos.map(x => '- ' + x).join('\n'),
+  ].filter(Boolean).join('\n\n');
+}
+// règle de Paolo : toujours 1 min 45 ; si le script n'y est pas, l'IA l'allonge ou le raccourcit (2 essais, on garde le plus proche)
+async function ajusterDuree(sc, infos, vrac) {
+  let best = sc, ecart = Math.abs(motsScript(sc) - DUREE.cible);
+  for (let i = 0; i < 2; i++) {
+    const n = motsScript(best);
+    if (n >= DUREE.min && n <= DUREE.max) break;
+    V.phase = 'J\'ajuste la durée à 1 min 45 (' + n + ' mots, il en faut 270 à 290)'; progStep(72 + i * 7, 79 + i * 7, 1800);
+    try {
+      const a = await gemini(SYS_DUREE, messageDuree(best, infos, vrac, n), v => v && String(v.corps || '').trim().length > 40, onChars);
+      const c = { accroche: String(a.accroche || '').trim() || best.accroche, corps: String(a.corps || '').trim(), fin: String(a.fin || '').trim() || best.fin };
+      const e = Math.abs(motsScript(c) - DUREE.cible);
+      if (e < ecart) { best = c; ecart = e; }
+    } catch (e) { break; }
+  }
+  return best;
+}
 function messageVrac(vrac) {
   const c = consignesDe(vrac);
   return [
     '(Repère pour toi, à ne jamais dire face caméra : nous sommes le ' + aujourdHui() + '.)',
-    c.length && 'SES CONSIGNES EXPLICITES, tirées de ses notes : elles passent avant toutes les autres règles (seule exception : jamais de gros mots). Applique-les à la lettre :\n' + c.map(x => '- ' + x).join('\n'),
+    c.length && 'SES CONSIGNES EXPLICITES, tirées de ses notes : elles passent avant toutes les autres règles (seules exceptions : jamais de gros mots, et la durée reste toujours 1 min 45). Applique-les à la lettre :\n' + c.map(x => '- ' + x).join('\n'),
     'Son « vide ton sac » (ses idées, et des infos collées en vrac : extraits d’articles, chiffres, citations) :\n<<<\n' + vrac + '\n>>>',
   ].filter(Boolean).join('\n\n');
 }
@@ -476,35 +539,76 @@ const V = { busy: false, msg: '', err: false };
 S.vrac = store.get('vrac', '');
 S.infos = store.get('infos', []);
 S.scriptPrev = store.get('scriptPrev', null);
-async function faireScript() {
-  const vrac = S.vrac.trim();
+/* how far the script is: each step has its share of the bar; inside a step, what Gemini has already written
+   (or, while it thinks, the time spent) moves it forward. Never goes back. */
+const PG = { pct: 0, t0: 0, from: 0, to: 0, exp: 1, chars: 0 };
+function progStep(from, to, exp) { Object.assign(PG, { from, to, exp: exp || 1, chars: 0, t0: Date.now() }); progTick(); }
+function progTick() {
+  if (!V.busy) return;
+  const el = (Date.now() - PG.t0) / 1000, span = PG.to - PG.from;
+  const p = PG.from + Math.max(span * 0.5 * (1 - Math.exp(-el / 18)), span * Math.min(0.97, PG.chars / PG.exp));
+  PG.pct = Math.max(PG.pct, Math.min(PG.to - 0.5, p));
+  vracUI();
+}
+const onChars = n => { PG.chars = n; };
+/* iOS pauses a web app as soon as Paolo goes to another app: the writing is kept as a job (localStorage) and
+   starts again by itself when he comes back (or when the app reopens, if iOS closed it meanwhile). */
+async function faireScript(job) {
   if (V.busy) return;
+  const resume = !!(job && typeof job.vrac === 'string');
+  const vrac = resume ? job.vrac : S.vrac.trim();
   if (vrac.length < 20) { vracMsg('Mets d\'abord tes idées et tes infos dans le vrac.', true); return; }
-  if (!gemKey()) { vracMsg('Il faut ta clé Gemini (gratuite) : colle-la juste en dessous.', true); const d = $('#keyBox'); if (d) { d.open = true; $('#gemKey').focus(); } return; }
-  V.busy = true; vracMsg('J\'écris le script avec ton vrac… (20 à 60 s)');
+  if (!gemKey()) { store.set('vracJob', null); vracMsg('Il faut ta clé Gemini (gratuite) : colle-la juste en dessous.', true); const d = $('#keyBox'); if (d) { d.open = true; $('#gemKey').focus(); } return; }
+  job = resume ? Object.assign(job, { tries: (job.tries || 0) + 1 }) : { doc: S.docId, vrac, t: Date.now(), tries: 0 };
+  store.set('vracJob', job);
+  V.busy = true; V.away = !!document.hidden; V.waitResume = false; V.err = false; PG.pct = 0;
+  V.phase = resume ? 'Je reprends l\'écriture du script' : 'J\'écris le script avec ton vrac';
+  progStep(2, 72, 1900 + Math.min(2500, vrac.length * 0.45));
+  const tick = setInterval(progTick, 400);
   try {
-    const r = await gemini(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40);
-    const parts = [r.accroche, r.corps, r.fin].map(x => String(x || '').trim()).filter(Boolean);
+    const r = await gemini(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40, onChars);
     let infos = (Array.isArray(r.infos) ? r.infos : String(r.infos || '').split('\n')).map(x => String(x).replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+    const sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac);
+    const parts = [sc.accroche, sc.corps, sc.fin].filter(Boolean);
     const manque = oublis(vrac, parts.join('\n') + '\n' + infos.join('\n'));
     if (manque.length) {
-      vracMsg('Je range dans ton pense-bête ' + manque.length + ' info' + (manque.length > 1 ? 's' : '') + ' oubliée' + (manque.length > 1 ? 's' : '') + '…');
+      V.phase = 'Je range dans ton pense-bête ' + manque.length + ' info' + (manque.length > 1 ? 's' : '') + ' oubliée' + (manque.length > 1 ? 's' : '');
+      progStep(86, 97, manque.length * 160);
       try {
-        const a = await gemini(SYS_RECASER, 'Les phrases oubliées :\n' + manque.map((x, i) => (i + 1) + '. ' + x).join('\n'), v => v && Array.isArray(v.infos));
+        const a = await gemini(SYS_RECASER, 'Les phrases oubliées :\n' + manque.map((x, i) => (i + 1) + '. ' + x).join('\n'), v => v && Array.isArray(v.infos), onChars);
         infos = infos.concat(a.infos.map(x => String(x).trim()).filter(Boolean));
       } catch (e) { infos = infos.concat(manque); }
     }
+    clearInterval(tick); store.set('vracJob', null); PG.pct = 100;
+    const titre = String(r.titre || '').trim().slice(0, 120), texte = parts.join('\n\n');
+    // he opened another TikTok meanwhile: the script goes into the one it was written for
+    const target = job.doc && job.doc !== S.docId ? S.docs.find(d => d.id === job.doc && !d.gone) : null;
+    if (target) {
+      target.texte = texte; target.script = partsOf(texte); target.infos = infos;
+      if (!String(target.titre || '').trim() && titre) target.titre = titre;
+      target.maj = nowIso(); target.par = 'téléphone'; saveDocs(); syncSoon();
+      V.busy = false; V.msg = 'Script écrit dans « ' + docTitle(target) + ' » : ouvre-le dans Mes TikToks.'; V.err = false;
+      render(); return;
+    }
     if (S.script.trim() && S.script !== SAMPLE) { S.scriptPrev = S.script; store.set('scriptPrev', S.scriptPrev); }
-    S.script = parts.join('\n\n'); store.set('script', S.script);
+    S.script = texte; store.set('script', S.script);
     S.infos = infos; store.set('infos', infos);
-    const cd = curDoc(); if (cd && !String(cd.titre || '').trim() && String(r.titre || '').trim()) { cd.titre = String(r.titre).trim().slice(0, 120); cd.maj = nowIso(); saveDocs(); syncSoon(); }
+    const cd = curDoc(); if (cd && !String(cd.titre || '').trim() && titre) { cd.titre = titre; cd.maj = nowIso(); saveDocs(); syncSoon(); }
     S.plan = null;
     V.busy = false; V.msg = 'Script écrit : relis-le, change ce que tu veux, puis filme.'; V.err = false;
     render();
-    const sc = $('#script'); if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (S.step === 'texte' && !document.hidden) { const box = $('#script'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     return;
   } catch (e) {
+    clearInterval(tick);
     const c = e && e.code;
+    V.busy = false;
+    if (V.away && (c === 'net' || c === 'timeout' || !c) && job.tries < 3) {
+      V.msg = 'iOS a mis l\'écriture en pause pendant que tu étais sur une autre app : je reprends dès que tu reviens.'; V.err = false;
+      if (document.hidden) V.waitResume = true; else setTimeout(() => faireScript(store.get('vracJob', null)), 300);
+      vracUI(); return;
+    }
+    store.set('vracJob', null);
     vracMsg(c === 'key' ? 'Google refuse cette clé. Vérifie-la (aistudio.google.com/apikey) et colle-la à nouveau.'
       : c === 'quota' ? 'Le quota gratuit de Gemini est atteint pour l\'instant. Réessaie dans un moment.'
         : c === 'net' ? 'Pas de connexion : il en faut une pour écrire le script.'
@@ -512,20 +616,42 @@ async function faireScript() {
             : 'Le script n\'a pas pu s\'écrire (' + ((e && e.message) || 'erreur') + '). Réessaie.', true);
     if (c === 'key') { const d = $('#keyBox'); if (d) d.open = true; }
   }
-  V.busy = false; vracUI();
+  vracUI();
 }
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); if (V.busy) V.away = true; return; }
+  if (V.waitResume) { V.waitResume = false; faireScript(store.get('vracJob', null)); return; }
+  // back on Studio with a request sent before: if iOS cut it without saying so, nothing arrives any more → ask again
+  if (V.busy && GEM.ctrl && GEM.stream && GEM.t0 < hiddenAt) {
+    const back = Date.now(), c = GEM.ctrl;
+    setTimeout(() => { if (GEM.ctrl === c && GEM.last < back && !document.hidden) c.abort(); }, GEM.staleMs);
+  }
+});
+// iOS closed the app while the script was being written: it starts again on its own
+setTimeout(() => {
+  const j = store.get('vracJob', null);
+  if (!j) return;
+  if (Date.now() - (j.t || 0) > 20 * 60000 || (j.tries || 0) >= 3) { store.set('vracJob', null); return; }
+  faireScript(j);
+}, 700);
 function vracMsg(m, err) { V.msg = m; V.err = !!err; vracUI(); }
 function vracUI() {
-  const st = $('#vst'); if (st) { st.textContent = V.msg; st.classList.toggle('err', V.err); }
-  const b = $('#mkScript'); if (b) { b.disabled = V.busy; b.textContent = V.busy ? 'Écriture…' : (S.script.trim() && S.script !== SAMPLE ? 'Refaire le script avec le vrac' : 'Faire le script avec le vrac'); }
+  const pc = Math.round(PG.pct);
+  const st = $('#vst'); if (st) { st.textContent = V.busy ? V.phase + '… ' + pc + ' %' : V.msg; st.classList.toggle('err', !V.busy && V.err); }
+  const bar = $('#vbar'); if (bar) { bar.hidden = !V.busy; bar.firstChild.style.width = PG.pct.toFixed(1) + '%'; }
+  const aw = $('#vaway'); if (aw) aw.hidden = !V.busy;
+  const b = $('#mkScript'); if (b) { b.disabled = V.busy; b.textContent = V.busy ? 'Écriture… ' + pc + ' %' : (S.script.trim() && S.script !== SAMPLE ? 'Refaire le script avec le vrac' : 'Faire le script avec le vrac'); }
 }
 function vracHTML() {
   const has = !!gemKey();
   return '<section class="card vrac"><label class="lbl" for="vrac">Ton vrac</label>'
     + '<textarea id="vrac" rows="6" placeholder="Vide ton sac : tes idées, des bouts d\'articles, des chiffres, des citations, et tes consignes (« --> commence par le match »).">' + esc(S.vrac) + '</textarea>'
     + '<button type="button" class="btn ghost wide" id="mkScript" style="margin-top:10px">Faire le script avec le vrac</button>'
+    + '<div class="vbar" id="vbar" hidden><i></i></div>'
     + '<p class="vst" id="vst" role="status"></p>'
-    + '<p class="note">Mêmes règles que la régie : tes consignes d\'abord, rien ne se perd (tout ce qui n\'entre pas dans la vidéo va dans ton pense-bête), du parlé, pour une vidéo verticale de 1 min 45 au plus.</p>'
+    + '<p class="note" id="vaway" hidden>Tu peux passer sur une autre app : si iOS met l\'écriture en pause, elle reprend toute seule quand tu reviens sur Studio.</p>'
+    + '<p class="note">Mêmes règles que la régie : tes consignes d\'abord, rien ne se perd (tout ce qui n\'entre pas dans la vidéo va dans ton pense-bête), du parlé, pour une vidéo verticale de 1 min 45, toujours.</p>'
     + '<details class="key" id="keyBox"' + (has ? '' : ' open') + '><summary>' + (has ? 'Clé Gemini enregistrée' : 'Ta clé Gemini gratuite (une seule fois)') + '</summary>'
     + '<ol><li>Sur ce téléphone, ouvre <b>aistudio.google.com/apikey</b> et connecte-toi avec ton compte Google (le même que pour la régie).</li><li>Copie ta clé (bouton copier à côté), ou touche « Create API key » s\'il n\'y en a pas.</li><li>Colle-la ici, puis Enregistrer.</li></ol>'
     + '<input class="key" id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="' + (has ? 'Clé enregistrée (colle une nouvelle pour la changer)' : 'Colle la clé ici') + '">'
@@ -536,7 +662,7 @@ function vracHTML() {
 function bindVrac() {
   const ta = $('#vrac'); if (!ta) return;
   ta.addEventListener('input', () => { S.vrac = ta.value; store.set('vrac', S.vrac); });
-  $('#mkScript').onclick = faireScript;
+  $('#mkScript').onclick = () => faireScript();
   $('#saveKey').onclick = () => {
     const v = $('#gemKey').value.trim();
     if (v.length < 20) { vracMsg('Cette clé paraît trop courte : copie-la en entier.', true); return; }
@@ -2038,7 +2164,7 @@ function render() {
 /* ---------- step 1: text ---------- */
 function viewTexte(v) {
   const ps = passages();
-  const secs = Math.round(nwords(S.script) / 150 * 60);
+  const secs = Math.round(nwords(S.script) / 160 * 60);
   v.innerHTML = driveHTML() + vracHTML() + '<section class="card">'
     + '<label class="lbl" for="script">Ton texte</label>'
     + '<textarea id="script" rows="8" placeholder="Écris ou colle ton texte. Laisse vide pour improviser.">' + esc(S.script) + '</textarea>'
@@ -2053,7 +2179,7 @@ function viewTexte(v) {
   const ta = $('#script');
   ta.addEventListener('input', () => {
     S.script = ta.value; store.set('script', S.script); S.plan = null;
-    $('#wc').textContent = nwords(S.script) + ' mots · environ ' + fmt(Math.round(nwords(S.script) / 150 * 60));
+    $('#wc').textContent = nwords(S.script) + ' mots · environ ' + fmt(Math.round(nwords(S.script) / 160 * 60));
     $('#sampleNote').hidden = S.script !== SAMPLE;
     $('#plist').innerHTML = passages().map((p, i) => '<li><span class="n">' + (i + 1) + '</span><span>' + esc(p) + '</span></li>').join('');
     setBar(nwords(S.script) ? 'Filmer' : 'Filmer sans texte', () => go('filmer'));
@@ -2597,7 +2723,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
+if (location.hash === '#debug') window.__studio = { PG, V, GEM, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
