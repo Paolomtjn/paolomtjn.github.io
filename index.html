@@ -96,6 +96,8 @@ textarea:focus,input[type=text]:focus{outline:2px solid var(--ink);outline-offse
 input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-weight:600;margin-bottom:6px}
 .drv{font-size:13px;color:var(--mute);margin:8px 0 0}
 .drv.bad{color:var(--warn)}
+.note.ok{color:var(--ok)}
+#robotBox summary.bad{color:var(--warn)}
 details.key a{color:var(--ink)}
 .plist{margin:12px 0 0;padding:0;list-style:none;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
 .plist li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
@@ -394,6 +396,7 @@ async function gemini(systeme, message, valider, onChars) {
   throw last || new Error('échec');
 }
 
+/* ROBOT:début — ce bloc sert aussi au robot GitHub (build : site/robot.mjs). Rien du téléphone ici : ni page, ni stockage. */
 const STYLE_PAOLO = 'Paolo, étudiant en journalisme. Il fait des TikToks face caméra et un podcast audio en solo.';
 const BASE_IA = [
   'Tu es l’assistant de création de Paolo, comme un producteur et un pote qui l’aide à fabriquer ses contenus.',
@@ -457,18 +460,18 @@ function messageDuree(sc, infos, vrac, n) {
   ].filter(Boolean).join('\n\n');
 }
 // règle de Paolo : toujours 1 min 45 ; si le script n'y est pas, l'IA l'allonge ou le raccourcit (2 essais, on garde le plus proche)
-async function ajusterDuree(sc, infos, vrac) {
+async function ajusterDuree(sc, infos, vrac, demander, etape) {
   let best = sc, ecart = Math.abs(motsScript(sc) - DUREE.cible);
   for (let i = 0; i < 2; i++) {
     const n = motsScript(best);
     if (n >= DUREE.min && n <= DUREE.max) break;
-    V.phase = 'J\'ajuste la durée à 1 min 45 (' + n + ' mots, il en faut 270 à 290)'; progStep(72 + i * 7, 79 + i * 7, 1800);
+    etape('duree', i, n);
     try {
-      const a = await gemini(SYS_DUREE, messageDuree(best, infos, vrac, n), v => v && String(v.corps || '').trim().length > 40, onChars);
+      const a = await demander(SYS_DUREE, messageDuree(best, infos, vrac, n), v => v && String(v.corps || '').trim().length > 40);
       const c = { accroche: String(a.accroche || '').trim() || best.accroche, corps: String(a.corps || '').trim(), fin: String(a.fin || '').trim() || best.fin };
       const e = Math.abs(motsScript(c) - DUREE.cible);
       if (e < ecart) { best = c; ecart = e; }
-    } catch (e) { break; }
+    } catch (e) { if (e && (e.code === 'key' || e.code === 'stop')) throw e; break; }
   }
   return best;
 }
@@ -533,7 +536,29 @@ function oublis(vrac, tout) {
   }
   return res;
 }
+const nwords = s => (String(s).match(/\S+/g) || []).length;
+const listeInfos = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(y => String(y).replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+/* the vrac becomes the script, the same way on the phone and on the GitHub robot.
+   demander(systeme, message, valider) asks Gemini; etape(quoi, a, b) says where it is. */
+async function ecrireScript(vrac, demander, etape) {
+  etape('script');
+  const r = await demander(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40);
+  let infos = listeInfos(r.infos);
+  const sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac, demander, etape);
+  const parts = [sc.accroche, sc.corps, sc.fin].filter(Boolean);
+  const manque = oublis(vrac, parts.join('\n') + '\n' + infos.join('\n'));
+  if (manque.length) {
+    etape('recaser', manque.length);
+    try {
+      const a = await demander(SYS_RECASER, 'Les phrases oubliées :\n' + manque.map((x, i) => (i + 1) + '. ' + x).join('\n'), v => v && Array.isArray(v.infos));
+      infos = infos.concat(a.infos.map(x => String(x).trim()).filter(Boolean));
+    } catch (e) { if (e && (e.code === 'key' || e.code === 'stop')) throw e; infos = infos.concat(manque); }
+  }
+  const texte = parts.join('\n\n');
+  return { titre: String(r.titre || '').trim().slice(0, 120), texte, infos, mots: nwords(texte) };
+}
 const SYS_RECASER = 'Tu aides Paolo à préparer un TikTok foot. Son pense-bête a oublié des infos de ses notes. Pour chaque phrase oubliée, écris l’info telle qu’elle ira dans son pense-bête : en français, quelle que soit la langue de la phrase (traduis), courte, exacte, avec TOUS les chiffres et TOUS les noms de la phrase, sans rien inventer. Une citation traduite garde ses guillemets et finit par « (traduit de l’anglais) », etc. Une idée ou un avis de Paolo reste à la première personne.\nRéponds UNIQUEMENT en JSON : {"infos":["…"]}, une ligne par phrase reçue.';
+/* ROBOT:fin */
 
 const V = { busy: false, msg: '', err: false };
 S.vrac = store.get('vrac', '');
@@ -552,63 +577,58 @@ function progTick() {
 }
 const onChars = n => { PG.chars = n; };
 /* iOS pauses a web app as soon as Paolo goes to another app: the writing is kept as a job (localStorage) and
-   starts again by itself when he comes back (or when the app reopens, if iOS closed it meanwhile). */
-async function faireScript(job) {
+   starts again by itself when he comes back (or when the app reopens, if iOS closed it meanwhile).
+   With the drive linked, the GitHub robot gets the same job and writes on GitHub's side, even while Studio is
+   paused. The first one done wins: the phone cancels the robot's job, or takes the robot's script on return. */
+const stopErr = () => Object.assign(new Error('arrêté'), { code: 'stop' });
+async function faireScript(job, local) {
   if (V.busy) return;
   const resume = !!(job && typeof job.vrac === 'string');
   const vrac = resume ? job.vrac : S.vrac.trim();
   if (vrac.length < 20) { vracMsg('Mets d\'abord tes idées et tes infos dans le vrac.', true); return; }
   if (!gemKey()) { store.set('vracJob', null); vracMsg('Il faut ta clé Gemini (gratuite) : colle-la juste en dessous.', true); const d = $('#keyBox'); if (d) { d.open = true; $('#gemKey').focus(); } return; }
-  job = resume ? Object.assign(job, { tries: (job.tries || 0) + 1 }) : { doc: S.docId, vrac, t: Date.now(), tries: 0 };
+  if (resume && job.robot && !local) return robotAttente(job);
+  if (!resume) { const old = store.get('vracJob', null); if (old && old.robot) robotAnnule(old); }
+  job = resume ? Object.assign(job, { id: job.id || newId(), tries: (job.tries || 0) + 1 }) : { id: newId(), doc: S.docId, vrac, t: Date.now(), tries: 0 };
   store.set('vracJob', job);
-  V.busy = true; V.away = !!document.hidden; V.waitResume = false; V.err = false; PG.pct = 0;
-  V.phase = resume ? 'Je reprends l\'écriture du script' : 'J\'écris le script avec ton vrac';
-  progStep(2, 72, 1900 + Math.min(2500, vrac.length * 0.45));
+  V.busy = true; V.job = job.id; V.away = !!document.hidden; V.waitResume = false; V.err = false; PG.pct = 0;
+  V.robot = resume ? '' : robotOn() ? 'envoi' : '';
+  if (!resume) robotEnvoie(job);
   const tick = setInterval(progTick, 400);
+  const demander = async (sy, m, v) => {
+    if (V.job !== job.id) throw stopErr();
+    const x = await gemini(sy, m, v, onChars);
+    if (V.job !== job.id) throw stopErr();
+    return x;
+  };
+  const etape = (k, a, b) => {
+    if (k === 'script') { V.phase = resume ? 'Je reprends l\'écriture du script' : 'J\'écris le script avec ton vrac'; progStep(2, 72, 1900 + Math.min(2500, vrac.length * 0.45)); }
+    else if (k === 'duree') { V.phase = 'J\'ajuste la durée à 1 min 45 (' + b + ' mots, il en faut 270 à 290)'; progStep(72 + a * 7, 79 + a * 7, 1800); }
+    else if (k === 'recaser') { V.phase = 'Je range dans ton pense-bête ' + a + ' info' + (a > 1 ? 's' : '') + ' oubliée' + (a > 1 ? 's' : ''); progStep(86, 97, a * 160); }
+  };
   try {
-    const r = await gemini(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40, onChars);
-    let infos = (Array.isArray(r.infos) ? r.infos : String(r.infos || '').split('\n')).map(x => String(x).replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
-    const sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac);
-    const parts = [sc.accroche, sc.corps, sc.fin].filter(Boolean);
-    const manque = oublis(vrac, parts.join('\n') + '\n' + infos.join('\n'));
-    if (manque.length) {
-      V.phase = 'Je range dans ton pense-bête ' + manque.length + ' info' + (manque.length > 1 ? 's' : '') + ' oubliée' + (manque.length > 1 ? 's' : '');
-      progStep(86, 97, manque.length * 160);
-      try {
-        const a = await gemini(SYS_RECASER, 'Les phrases oubliées :\n' + manque.map((x, i) => (i + 1) + '. ' + x).join('\n'), v => v && Array.isArray(v.infos), onChars);
-        infos = infos.concat(a.infos.map(x => String(x).trim()).filter(Boolean));
-      } catch (e) { infos = infos.concat(manque); }
-    }
-    clearInterval(tick); store.set('vracJob', null); PG.pct = 100;
-    const titre = String(r.titre || '').trim().slice(0, 120), texte = parts.join('\n\n');
-    // he opened another TikTok meanwhile: the script goes into the one it was written for
-    const target = job.doc && job.doc !== S.docId ? S.docs.find(d => d.id === job.doc && !d.gone) : null;
-    if (target) {
-      target.texte = texte; target.script = partsOf(texte); target.infos = infos;
-      if (!String(target.titre || '').trim() && titre) target.titre = titre;
-      target.maj = nowIso(); target.par = 'téléphone'; saveDocs(); syncSoon();
-      V.busy = false; V.msg = 'Script écrit dans « ' + docTitle(target) + ' » : ouvre-le dans Mes TikToks.'; V.err = false;
-      render(); return;
-    }
-    if (S.script.trim() && S.script !== SAMPLE) { S.scriptPrev = S.script; store.set('scriptPrev', S.scriptPrev); }
-    S.script = texte; store.set('script', S.script);
-    S.infos = infos; store.set('infos', infos);
-    const cd = curDoc(); if (cd && !String(cd.titre || '').trim() && titre) { cd.titre = titre; cd.maj = nowIso(); saveDocs(); syncSoon(); }
-    S.plan = null;
-    V.busy = false; V.msg = 'Script écrit : relis-le, change ce que tu veux, puis filme.'; V.err = false;
-    render();
-    if (S.step === 'texte' && !document.hidden) { const box = $('#script'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    const r = await ecrireScript(vrac, demander, etape);
+    clearInterval(tick);
+    if (V.job !== job.id) return; // the robot's script came first
+    robotAnnule(job);
+    poserScript(job, r, '');
     return;
   } catch (e) {
     clearInterval(tick);
+    if (V.job !== job.id || (e && e.code === 'stop')) return;
     const c = e && e.code;
-    V.busy = false;
+    V.busy = false; V.job = null;
+    if (job.robot && c !== 'key') { // the robot goes on writing on GitHub's side
+      V.msg = 'Le robot GitHub continue d\'écrire ton script : il sera là quand tu reviens sur Studio.'; V.err = false;
+      if (document.hidden) V.waitResume = true; else setTimeout(() => faireScript(store.get('vracJob', null)), 300);
+      vracUI(); return;
+    }
     if (V.away && (c === 'net' || c === 'timeout' || !c) && job.tries < 3) {
       V.msg = 'iOS a mis l\'écriture en pause pendant que tu étais sur une autre app : je reprends dès que tu reviens.'; V.err = false;
       if (document.hidden) V.waitResume = true; else setTimeout(() => faireScript(store.get('vracJob', null)), 300);
       vracUI(); return;
     }
-    store.set('vracJob', null);
+    store.set('vracJob', null); robotAnnule(job);
     vracMsg(c === 'key' ? 'Google refuse cette clé. Vérifie-la (aistudio.google.com/apikey) et colle-la à nouveau.'
       : c === 'quota' ? 'Le quota gratuit de Gemini est atteint pour l\'instant. Réessaie dans un moment.'
         : c === 'net' ? 'Pas de connexion : il en faut une pour écrire le script.'
@@ -618,6 +638,115 @@ async function faireScript(job) {
   }
   vracUI();
 }
+// the script goes in place (or into the TikTok it was written for, if he opened another one meanwhile)
+function poserScript(job, r, par) {
+  store.set('vracJob', null); V.job = null; V.busy = false; V.err = false; PG.pct = 100;
+  const titre = String(r.titre || '').trim().slice(0, 120), texte = String(r.texte || '').trim(), infos = listeInfos(r.infos);
+  const qui = par === 'robot' ? ' par le robot GitHub' : '';
+  const target = job.doc && job.doc !== S.docId ? S.docs.find(d => d.id === job.doc && !d.gone) : null;
+  if (target) {
+    target.texte = texte; target.script = partsOf(texte); target.infos = infos;
+    if (!String(target.titre || '').trim() && titre) target.titre = titre;
+    target.maj = nowIso(); target.par = 'téléphone'; saveDocs(); syncSoon();
+    V.msg = 'Script écrit' + qui + ' dans « ' + docTitle(target) + ' » : ouvre-le dans Mes TikToks.';
+    render(); return;
+  }
+  if (S.script.trim() && S.script !== SAMPLE) { S.scriptPrev = S.script; store.set('scriptPrev', S.scriptPrev); }
+  S.script = texte; store.set('script', S.script);
+  S.infos = infos; store.set('infos', infos);
+  const cd = curDoc(); if (cd && !String(cd.titre || '').trim() && titre) { cd.titre = titre; cd.maj = nowIso(); saveDocs(); syncSoon(); }
+  S.plan = null;
+  V.msg = par === 'robot' ? 'Script écrit par le robot GitHub pendant que tu étais ailleurs : relis-le, puis filme.' : 'Script écrit : relis-le, change ce que tu veux, puis filme.';
+  render();
+  if (S.step === 'texte' && !document.hidden) { const box = $('#script'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+
+/* the GitHub robot (.github/workflows/robot.yml on the drive branch): the phone drops the job in demandes/<id>.json,
+   the robot drops the script in reponses/<id>.json. Its Gemini key is a secret of the repository, never in it. */
+const ROBOT = { max: 4 * 60000, poll: 4000 };
+const robotOn = () => !!ghTok() && !!store.get('robotWf', false);
+async function robotEnvoie(job) {
+  if (!robotOn()) return;
+  try {
+    const cd = S.docs.find(d => d.id === job.doc);
+    const r = await gh('/contents/demandes/' + job.id + '.json', { method: 'PUT', body: {
+      message: 'robot: écris le script « ' + (cd ? docTitle(cd) : 'Nouveau TikTok') + ' »',
+      content: b64e(JSON.stringify({ id: job.id, doc: job.doc, vrac: job.vrac, t: job.t }, null, 1) + '\n'), branch: GH_BRANCH } });
+    job.robot = r.content.sha;
+    const cur = store.get('vracJob', null);
+    if (!cur || cur.id !== job.id) { robotAnnule(job); return; } // already written here
+    cur.robot = job.robot; store.set('vracJob', cur);
+    if (V.job === job.id) { V.robot = 'ok'; vracUI(); }
+  } catch (e) { console.warn('robot', e); if (V.job === job.id) { V.robot = ''; vracUI(); } }
+}
+function robotAnnule(job) {
+  if (!job || !job.robot || !ghTok()) return;
+  const sha = job.robot; job.robot = null;
+  gh('/contents/demandes/' + job.id + '.json', { method: 'DELETE', body: { message: 'Script déjà écrit sur le téléphone', sha, branch: GH_BRANCH } }).catch(() => {});
+}
+async function robotLit(id) {
+  try { const f = await gh('/contents/reponses/' + id + '.json?ref=' + GH_BRANCH); return { sha: f.sha, json: JSON.parse(b64d(f.content)) }; }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+function robotEfface(id, sha) {
+  if (ghTok()) gh('/contents/reponses/' + id + '.json', { method: 'DELETE', body: { message: 'Script reçu sur le téléphone', sha, branch: GH_BRANCH } }).catch(() => {});
+}
+// back on Studio while the robot had the job: its script first; if it has none, the phone writes it
+async function robotAttente(job) {
+  store.set('vracJob', job);
+  V.busy = true; V.job = job.id; V.robot = 'ok'; V.away = !!document.hidden; V.waitResume = false; V.err = false;
+  V.phase = 'Le robot GitHub termine ton script';
+  const pct = () => { PG.pct = Math.max(PG.pct, Math.min(96, 5 + 90 * (1 - Math.exp(-(Date.now() - job.t) / 40000)))); vracUI(); };
+  pct();
+  const tick = setInterval(pct, 500);
+  let r = null;
+  try {
+    for (;;) {
+      r = await robotLit(job.id);
+      if (V.job !== job.id) return;
+      if (r || Date.now() - job.t > ROBOT.max) break;
+      await sleep(ROBOT.poll);
+      if (V.job !== job.id) return;
+    }
+  } catch (e) { console.warn('robot', e); r = null; } finally { clearInterval(tick); }
+  V.busy = false; V.job = null;
+  if (r) robotEfface(job.id, r.sha);
+  if (r && !r.json.erreur && String(r.json.texte || '').trim()) { store.set('robotCle', true); poserScript(job, r.json, 'robot'); robotUI(); return; }
+  if (r && r.json.erreur === 'cle') { store.set('robotCle', false); robotUI(); }
+  robotAnnule(job); store.set('vracJob', job); // too late or nothing: the robot drops it, the phone writes it
+  faireScript(job, true);
+}
+// scripts the robot wrote for a job that is over (written here first, or replaced): cleared away
+function robotMenage() {
+  const j = store.get('vracJob', null);
+  for (const r of DRV.rep || []) if (!j || j.id !== r.id) robotEfface(r.id, r.sha);
+  DRV.rep = [];
+}
+function robotHTML() {
+  if (!ghTok() || !store.get('robotWf', false)) return '';
+  const k = store.get('robotCle', null);
+  if (k === true) return '<p class="drv">Robot GitHub prêt : ton script s\'écrit même si tu quittes Studio.</p>';
+  return '<details class="key"' + (k === false ? ' open' : '') + '><summary' + (k === false ? ' class="bad"' : '') + '>'
+    + (k === false ? 'Le robot GitHub n\'a pas ta clé Gemini : ajoute-la' : 'Dernière étape : donner ta clé Gemini au robot GitHub') + '</summary>'
+    + '<p class="note">Avec ta clé, un robot écrit ton script sur GitHub pendant que tu es sur une autre app. C\'est gratuit.</p>'
+    + '<ol><li>Touche <button type="button" class="link" id="copyGem">Copier ma clé Gemini</button>.</li>'
+    + '<li>Touche <a href="https://github.com/' + esc(ghRepo()) + '/settings/secrets/actions/new" target="_blank" rel="noopener">Ouvrir les secrets du dépôt regie</a> (connecte-toi à GitHub si on te le demande).</li>'
+    + '<li>Dans « Name », écris <b>GEMINI_API_KEY</b>. Dans « Secret », colle ta clé. Touche <b>Add secret</b>.</li></ol>'
+    + '<p class="note">Ta clé reste dans les secrets de GitHub, jamais dans le dépôt. Ce message disparaît dès que le robot a écrit son premier script.</p></details>';
+}
+function robotUI() {
+  const box = $('#robotBox'); if (!box) return;
+  const key = [!!ghTok(), !!store.get('robotWf', false), store.get('robotCle', null)].join();
+  if (box.dataset.k === key) return;
+  box.dataset.k = key; box.innerHTML = robotHTML();
+  const cg = $('#copyGem');
+  if (cg) cg.onclick = async () => {
+    const k = gemKey();
+    if (!k) { cg.textContent = 'Mets d\'abord ta clé Gemini dans Studio (plus haut)'; return; }
+    try { await navigator.clipboard.writeText(k); cg.textContent = 'Clé copiée ✓'; } catch (e) { cg.textContent = 'Copie impossible : reprends-la sur aistudio.google.com/apikey'; }
+  };
+}
+
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (V.busy) V.away = true; return; }
@@ -628,11 +757,12 @@ document.addEventListener('visibilitychange', () => {
     setTimeout(() => { if (GEM.ctrl === c && GEM.last < back && !document.hidden) c.abort(); }, GEM.staleMs);
   }
 });
-// iOS closed the app while the script was being written: it starts again on its own
+// iOS closed the app while the script was being written: it starts again on its own (the robot's job: up to 2 days)
 setTimeout(() => {
   const j = store.get('vracJob', null);
   if (!j) return;
-  if (Date.now() - (j.t || 0) > 20 * 60000 || (j.tries || 0) >= 3) { store.set('vracJob', null); return; }
+  const age = Date.now() - (j.t || 0);
+  if (j.robot ? age > 48 * 3600000 : (age > 20 * 60000 || (j.tries || 0) >= 3)) { store.set('vracJob', null); return; }
   faireScript(j);
 }, 700);
 function vracMsg(m, err) { V.msg = m; V.err = !!err; vracUI(); }
@@ -640,7 +770,13 @@ function vracUI() {
   const pc = Math.round(PG.pct);
   const st = $('#vst'); if (st) { st.textContent = V.busy ? V.phase + '… ' + pc + ' %' : V.msg; st.classList.toggle('err', !V.busy && V.err); }
   const bar = $('#vbar'); if (bar) { bar.hidden = !V.busy; bar.firstChild.style.width = PG.pct.toFixed(1) + '%'; }
-  const aw = $('#vaway'); if (aw) aw.hidden = !V.busy;
+  const aw = $('#vaway');
+  if (aw) {
+    aw.hidden = !V.busy; aw.classList.toggle('ok', V.robot === 'ok');
+    aw.textContent = V.robot === 'ok' ? '✓ Le robot GitHub a pris le relais : tu peux quitter Studio, ton script sera là quand tu reviens.'
+      : V.robot === 'envoi' ? 'J\'envoie ton vrac au robot GitHub : attends le ✓ pour quitter Studio.'
+        : 'Tu peux passer sur une autre app : si iOS met l\'écriture en pause, elle reprend toute seule quand tu reviens sur Studio.';
+  }
   const b = $('#mkScript'); if (b) { b.disabled = V.busy; b.textContent = V.busy ? 'Écriture… ' + pc + ' %' : (S.script.trim() && S.script !== SAMPLE ? 'Refaire le script avec le vrac' : 'Faire le script avec le vrac'); }
 }
 function vracHTML() {
@@ -764,7 +900,14 @@ async function ghHead() {
 async function pullDocs(head) {
   const tree = await gh('/git/trees/' + head + '?recursive=1');
   const remote = new Map();
-  for (const e of tree.tree || []) { const m = e.type === 'blob' && e.path.match(/^tiktoks\/([A-Za-z0-9_-]+)\.json$/); if (m) remote.set(m[1], e.sha); }
+  let wf = false; DRV.rep = [];
+  for (const e of tree.tree || []) {
+    if (e.type !== 'blob') continue;
+    if (e.path === '.github/workflows/robot.yml') wf = true;
+    const r = e.path.match(/^reponses\/([A-Za-z0-9_-]+)\.json$/); if (r) DRV.rep.push({ id: r[1], sha: e.sha });
+    const m = e.path.match(/^tiktoks\/([A-Za-z0-9_-]+)\.json$/); if (m) remote.set(m[1], e.sha);
+  }
+  if (wf !== !!store.get('robotWf', false)) store.set('robotWf', wf);
   let skipped = false, mine = false;
   DRV.held.clear();
   for (const [id, sha] of remote) {
@@ -837,7 +980,7 @@ async function syncDocs() {
         done = (await pushDocs()) === 'ok';
         if (!done) drvHead = null;
       }
-      DRV.st = done ? 'ok' : 'retry'; if (done) DRV.at = Date.now();
+      DRV.st = done ? 'ok' : 'retry'; if (done) { DRV.at = Date.now(); robotMenage(); }
     } catch (e) {
       DRV.st = e.status === 401 ? 'auth' : e.status === 403 ? (e.limit ? 'offline' : 'perm') : e.status === 404 ? 'repo' : e.status === 0 ? 'offline' : 'err';
       console.warn('drive', e);
@@ -867,6 +1010,7 @@ function drvMsg() {
 function drvUI(fresh, mine) {
   const el = $('#drv');
   if (el) { const [m, bad] = drvMsg(); el.textContent = m; el.classList.toggle('bad', bad); }
+  robotUI();
   if (!fresh || S.step !== 'texte') return;
   if (mine && !editing()) { render(); return; }
   docsUI();
@@ -907,7 +1051,7 @@ function driveHTML() {
   return '<section class="card"><div class="lbl">Mes TikToks <button type="button" class="link" id="newDoc">+ Nouveau</button></div>'
     + '<input class="titre" id="titre" maxlength="120" autocomplete="off" placeholder="Titre de ce TikTok" value="' + esc(cd ? cd.titre || '' : '') + '">'
     + '<ul class="docs" id="docs">' + docsHTML() + '</ul>'
-    + '<p class="drv" id="drv" role="status"></p>'
+    + '<p class="drv" id="drv" role="status"></p><div id="robotBox"></div>'
     + '<details class="key" id="drvBox"><summary>' + (has ? 'Lien avec la régie' : 'Relier à la régie (retrouver tes TikToks sur le Mac)') + '</summary>'
     + '<ol><li>Touche <a href="' + GH_NEW + '" target="_blank" rel="noopener">Créer ma clé GitHub</a> (connecte-toi à GitHub si on te le demande).</li>'
     + '<li>À « Repository access », choisis <b>Only select repositories</b>, puis <b>regie</b>.</li>'
@@ -950,7 +1094,6 @@ function sentences(text) {
   return String(text).split(/\n+/).flatMap(par => (par.replace(/\s+/g, ' ').match(/[^.!?…]+(?:[.!?…]+["»”)]*|$)/g) || []))
     .map(s => s.trim()).filter(Boolean);
 }
-const nwords = s => (String(s).match(/\S+/g) || []).length;
 function passages() {
   const sents = sentences(S.script);
   if (!sents.length) return [];
@@ -2723,7 +2866,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { PG, V, GEM, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
+if (location.hash === '#debug') window.__studio = { PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
