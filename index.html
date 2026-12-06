@@ -445,9 +445,11 @@ function alignTake(text, segs, dur) {
 /* ---------- what was actually said: Whisper on the phone, in a worker ---------- */
 const ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 const ASR_MODELS = {
-  precise: { id: 'onnx-community/whisper-small_timestamped', mb: 250, rank: 2 },
-  rapide: { id: 'onnx-community/whisper-base_timestamped', mb: 80, rank: 1 },
+  precise: { id: 'onnx-community/whisper-small_timestamped', mb: 250, rank: 2, name: 'précise' },
+  rapide: { id: 'onnx-community/whisper-base_timestamped', mb: 80, rank: 1, name: 'rapide' },
+  leger: { id: 'onnx-community/whisper-tiny_timestamped', mb: 40, rank: 0, name: 'légère' },
 };
+const ASR_DOWN = { precise: 'rapide', rapide: 'leger' };
 const ASR_V = 1;
 const ASR_SRC = `
 let pipe = null, loading = null;
@@ -455,10 +457,17 @@ function load(post, model) {
   if (!loading) loading = (async () => {
     const lib = await import('${ASR_LIB}');
     lib.env.allowLocalModels = false;
+    const onx = lib.env.backends && lib.env.backends.onnx;
+    if (onx && onx.wasm) {
+      onx.wasm.numThreads = 1;
+      const v = onx.versions && onx.versions.web;
+      if (v) { const b = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@' + v + '/dist/ort-wasm-simd-threaded'; onx.wasm.wasmPaths = { mjs: b + '.mjs', wasm: b + '.wasm' }; }
+    }
     post({ type: 'alive' });
     const files = {};
     pipe = await lib.pipeline('automatic-speech-recognition', model, {
       dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'wasm',
+      session_options: { enableCpuMemArena: false, enableMemPattern: false },
       progress_callback: d => {
         if (d.status !== 'progress' || !d.total) { post({ type: 'alive' }); return; }
         files[d.file] = [d.loaded, d.total];
@@ -492,21 +501,49 @@ if (store.get('setv', 1) < 2) {
   if (S.set.asrm === 'precise') { S.set.asrm = 'rapide'; saveSet(); asrDropModel('precise'); }
   store.set('setv', 2);
 }
-/* a listening session that never ended means the page was closed or crashed while listening */
-(() => {
-  const t = store.get('asrTry', null);
-  store.remove ? store.remove('asrTries') : store.set('asrTries', 0);
-  if (!t) return;
-  store.set('asrTry', null);
-  if (t.m === 'precise') {
-    S.set.asrm = 'rapide'; saveSet(); asrDropModel('precise');
-    ASR.note = 'L\'écoute précise a fait fermer l\'app : ce téléphone n\'a pas assez de mémoire pour elle. Je suis passé en écoute rapide.';
-  } else if (t.n >= 2) store.set('asrOff', true);
-  else store.set('asrTry', t);
+/* ---------- crash guard ----------
+   each heavy step is written down before it starts and wiped when it ends; a step still written
+   when the page opens again means iOS closed the page during it (memory): next time it is lighter */
+const CRASH = (() => {
+  let p = store.get('phase', null);
+  const old = store.get('asrTry', null); // version 4 only watched the listening
+  if (!p && old) p = { p: 'asr', m: old.m };
+  store.set('phase', null); store.set('asrTry', null);
+  return p && !p.hid ? p : null; // page hidden at that moment: closed by hand, not a crash
 })();
-if (store.get('asrOff', false)) {
+const phase = (p, extra) => store.set('phase', p ? Object.assign({ p, hid: !!document.hidden }, extra || {}) : null);
+const phaseHid = gone => { const p = store.get('phase', null); if (p) { p.hid = gone === true || !!document.hidden; store.set('phase', p); } };
+document.addEventListener('visibilitychange', phaseHid);
+window.addEventListener('pagehide', () => phaseHid(true));
+let crashNote = '';
+if (CRASH) {
+  const p = CRASH.p, full = 'iOS a fermé la page pendant ';
+  if (p === 'asr') {
+    const down = ASR_DOWN[CRASH.m];
+    if (down) {
+      S.set.asrm = down; saveSet(); asrDropModel(CRASH.m);
+      crashNote = full + 'l\'écoute de ta voix : la mémoire du téléphone était pleine. Je suis passé à l\'écoute ' + ASR_MODELS[down].name + ', plus petite (' + ASR_MODELS[down].mb + ' Mo).';
+    } else {
+      store.set('asrOff', true);
+      crashNote = full + 'l\'écoute de ta voix, même la plus légère. Je ne la lance plus toute seule : les sous-titres reprennent le texte de chaque prise, que tu peux corriger.';
+    }
+  } else if (p === 'prep' || p === 'analyse') {
+    store.set('anaLite', true);
+    crashNote = full + 'l\'analyse du son. Je la saute : pas de coupe automatique des silences (tu peux retirer des phrases à la main), pas d\'écoute de ta voix.';
+  } else if (p === 'export') {
+    S.set.quality = CRASH.q >= 1080 ? '720' : '540'; saveSet();
+    crashNote = full + 'la création de la vidéo. La prochaine sera en ' + S.set.quality + 'p, plus légère pour le téléphone.';
+  } else if (p === 'montage') {
+    if (S.set.quality === '1080') { S.set.quality = '720'; saveSet(); }
+    crashNote = full + 'la préparation du montage. Je passe en 720p, plus léger : réessaie.';
+  }
+}
+if (store.get('anaLite', false)) {
   ASR.st = 'off';
-  ASR.note = 'L\'écoute de ta voix s\'est arrêtée deux fois en route, je ne la lance plus toute seule. Les sous-titres reprennent le script.';
+  ASR.note = 'Analyse du son coupée sur ce téléphone (la page s\'est fermée pendant). Les sous-titres reprennent le texte de chaque prise.';
+} else if (store.get('asrOff', false)) {
+  ASR.st = 'off';
+  ASR.note = 'L\'écoute de ta voix a fait fermer la page, je ne la lance plus toute seule. Les sous-titres reprennent le texte de chaque prise.';
 }
 const asrActive = () => !['fail', 'skip', 'off'].includes(ASR.st);
 /* stops the worker (frees its memory) and answers every pending call, so nothing waits forever */
@@ -543,14 +580,24 @@ ASR.limit = 150000;
 setInterval(() => { if (ASR.cbs.size && !document.hidden && Date.now() - ASR.last > ASR.limit) asrStop('timeout'); }, 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ASR.last = Date.now(); });
 /* only the speech goes to the model: silences squeezed to 0.4 s, windows under 28 s (no hallucinated text in the gaps) */
+/* the quietest 20 ms between a and b (seconds): a long phrase is cut there, not in a word */
+function quietAt(data, a, b) {
+  const R = 16000, hop = 320;
+  let best = b, low = Infinity;
+  for (let i = Math.round(a * R); i + hop <= Math.min(data.length, Math.round(b * R)); i += hop) {
+    let e = 0; for (let j = i; j < i + hop; j++) e += data[j] * data[j];
+    if (e < low) { low = e; best = (i + hop / 2) / R; }
+  }
+  return best;
+}
 function asrWindows(data, segs) {
-  const R = 16000, total = data.length / R, pad = 0.25, gap = 0.4, MAX = 28, pieces = [], wins = [];
+  const R = 16000, total = data.length / R, pad = 0.25, gap = 0.4, MAX = 12, pieces = [], wins = [];
   let prevE = 0;
   for (const g of segs) {
     let s = Math.max(prevE, g.s - pad), e = Math.min(total, g.e + pad);
     if (e - s < 0.05) continue;
     prevE = e;
-    while (e - s > MAX) { pieces.push([s, s + MAX]); s += MAX; }
+    while (e - s > MAX) { const c = quietAt(data, s + MAX * 0.6, s + MAX); pieces.push([s, c]); s = c; }
     pieces.push([s, e]);
   }
   let cur = null;
@@ -687,21 +734,20 @@ function alignToWords(text, ref) {
 /* the sound of a take, cut to the speech; done before the model is loaded so the big buffers are freed by then */
 async function asrPrepare(tk) {
   const a = await decodeMono(tk.blob);
-  if (!tk.an) { tk.an = { dur: a.dur, segs: vad(a), ok: true }; tk.dur = a.dur; }
+  if (!tk.an || !tk.an.ok) { tk.an = { dur: a.dur, segs: vad(a), ok: true }; tk.dur = a.dur; }
   return asrWindows(a.data, tk.an.segs);
 }
-const asrPending = t => (!t.asr || (ASR_MODELS[t.asr.m] || { rank: 0 }).rank < ASR_MODELS[asrKey()].rank) && !t.asrFail && asrActive();
+const asrPending = t => (!t.asr || (ASR_MODELS[t.asr.m] || { rank: -1 }).rank < ASR_MODELS[asrKey()].rank) && !t.asrFail && asrActive();
 function asrKick() {
   if (ASR.job) return ASR.job;
   if (!asrActive() || !S.takes.some(asrPending)) return Promise.resolve();
   ASR.skip = false;
   ASR.job = (async () => {
-    const key = asrKey(), t = store.get('asrTry', null);
-    store.set('asrTry', { m: key, n: (t && t.m === key ? t.n : 0) + 1 });
+    const key = asrKey();
     let retry = false;
     const stopIfSkipped = () => { if (ASR.skip) throw new Error('skip'); };
     try {
-      ASR.st = 'prep'; ASR.note = ''; asrUI();
+      ASR.st = 'prep'; ASR.note = ''; asrUI(); phase('prep');
       const todo = [];
       for (const tk of S.takes.filter(asrPending)) {
         stopIfSkipped();
@@ -712,7 +758,7 @@ function asrKick() {
       stopIfSkipped();
       if (asrKey() !== key) throw new Error('switch');
       if (todo.length) {
-        ASR.st = 'load'; ASR.dl = null; ASR.cur = null; asrUI();
+        ASR.st = 'load'; ASR.dl = null; ASR.cur = null; asrUI(); phase('asr', { m: key });
         const r = await asrCall({ type: 'load', model: ASR_MODELS[key].id });
         if (r.type === 'error') throw new Error(r.msg);
       }
@@ -736,16 +782,17 @@ function asrKick() {
       ASR.err = String(e && e.message || e);
       if (ASR.skip) ASR.st = 'skip';
       else if (ASR.err === 'switch' || asrKey() !== key) retry = true;
-      else if (key === 'precise' && !/fetch|network|load failed|internet|HTTP/i.test(ASR.err)) {
-        // not the network: most likely memory, the fast model fits
-        S.set.asrm = 'rapide'; saveSet(); asrDropModel('precise'); retry = true;
-        ASR.note = 'L\'écoute précise ne tient pas sur ce téléphone : je suis passé en écoute rapide.';
-        $$('.chip[data-g="asrm"]').forEach(x => x.classList.toggle('on', x.dataset.v === 'rapide'));
+      else if (ASR_DOWN[key] && ASR.err !== 'timeout' && !/fetch|network|load failed|internet|HTTP/i.test(ASR.err)) {
+        // not the network: most likely memory, a smaller model fits
+        const down = ASR_DOWN[key];
+        S.set.asrm = down; saveSet(); asrDropModel(key); retry = true;
+        ASR.note = 'L\'écoute ' + ASR_MODELS[key].name + ' ne tient pas sur ce téléphone : je suis passé à l\'écoute ' + ASR_MODELS[down].name + '.';
+        $$('.chip[data-g="asrm"]').forEach(x => x.classList.toggle('on', x.dataset.v === down));
       } else ASR.st = 'fail';
       autoTexts();
     }
     asrStop('done');
-    store.set('asrTry', null);
+    phase(null);
     ASR.cur = null; ASR.dl = null; ASR.job = null;
     if (retry) { ASR.st = 'idle'; return asrKick(); }
     asrUI(true);
@@ -753,7 +800,7 @@ function asrKick() {
   return ASR.job;
 }
 function asrRetry() {
-  store.set('asrOff', false);
+  store.set('asrOff', false); store.set('anaLite', false);
   ASR.st = 'idle'; ASR.err = ''; ASR.note = ''; ASR.skip = false;
   S.takes.forEach(t => { t.asrFail = false; });
   asrUI(); asrKick();
@@ -768,7 +815,7 @@ function asrSkip() {
   asrUI(true);
 }
 function asrMsg() {
-  const mb = ASR_MODELS[asrKey()].mb, name = asrKey() === 'precise' ? 'précise' : 'rapide';
+  const mb = ASR_MODELS[asrKey()].mb, name = ASR_MODELS[asrKey()].name;
   if (ASR.st === 'prep') return 'Je prépare le son de tes prises…';
   if (ASR.st === 'load') {
     const d = ASR.dl;
@@ -1079,7 +1126,7 @@ const readURL = f => new Promise((res, rej) => { const r = new FileReader(); r.o
 
 /* ---------- takes ---------- */
 function saveTakes() {
-  idb.put('meta', 'takes', S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1 })));
+  idb.put('meta', 'takes', S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1, dur: t.dur || 0, thumb: t.thumb || '', an: t.an || null })));
 }
 async function addTake(blob, opt) {
   opt = opt || {};
@@ -1095,11 +1142,17 @@ async function addTake(blob, opt) {
   fillProbe(tk);
   return tk;
 }
-async function fillProbe(tk) {
-  const r = await probe(tk.url);
-  tk.dur = tk.dur || r.dur; tk.thumb = r.thumb;
-  $$('[data-thumb="' + tk.id + '"]').forEach(img => { if (r.thumb) img.src = r.thumb; });
-  $$('[data-dur="' + tk.id + '"]').forEach(el => { el.textContent = fmt(tk.dur); });
+let probeQ = Promise.resolve();
+function fillProbe(tk) {
+  probeQ = probeQ.then(async () => {
+    if (!S.takes.includes(tk) || (tk.thumb && tk.dur)) return;
+    const r = await probe(tk.url);
+    tk.dur = tk.dur || r.dur; tk.thumb = r.thumb;
+    $$('[data-thumb="' + tk.id + '"]').forEach(img => { if (r.thumb) img.src = r.thumb; });
+    $$('[data-dur="' + tk.id + '"]').forEach(el => { el.textContent = fmt(tk.dur); });
+    saveTakes();
+  }).catch(() => {});
+  return probeQ;
 }
 function dropTake(tk) { try { URL.revokeObjectURL(tk.url); } catch (e) { /* ignore */ } idb.del('blobs', tk.id); }
 function removeTake(id) {
@@ -1151,18 +1204,24 @@ function autoTexts() {
 async function analyse(onProg) {
   for (let i = 0; i < S.takes.length; i++) {
     const tk = S.takes[i];
-    if (tk.an) continue;
+    const lite = store.get('anaLite', false);
+    if (tk.an && (tk.an.ok || lite)) continue;
     onProg('Analyse du son, prise ' + (i + 1) + ' sur ' + S.takes.length + '…');
     try {
+      if (lite) throw new Error('lite');
+      phase('analyse');
       const a = await decodeMono(tk.blob);
+      phase(null);
       tk.an = { dur: a.dur, segs: vad(a), ok: true };
       tk.dur = a.dur;
     } catch (e) {
+      phase(null);
       const d = tk.dur || (await probe(tk.url)).dur || 0;
       tk.an = { dur: d, segs: d ? [{ s: Math.min(0.3, d / 4), e: Math.max(0.5, d - 0.3) }] : [], ok: false };
     }
     await sleep(0);
   }
+  saveTakes();
 }
 function phrasesOf(words, keep, tk, k) {
   if (!words.length) return keep.map((iv, i) => ({ id: tk.id + ':k' + i, k, s: iv.s, e: iv.e, text: '' }));
@@ -1204,7 +1263,7 @@ function makePlan() {
       words.push({ w: w.w, s, e: Math.max(e, s + 0.06) });
     }
   }
-  const W = set.quality === '720' ? 720 : 1080;
+  const W = ({ 720: 720, 540: 540 })[set.quality] || 1080;
   return {
     set, L, takes, segs, total, words, W, H: Math.round(W * 16 / 9),
     caps: captionsFrom(words, L, set), zoom: motionPlan(segs, total, set.motion), assets: scheduleAssets(words, total),
@@ -1346,6 +1405,13 @@ class Engine {
     this.ready[1 - (k % 2)] = this.seekEl(this.els[1 - (k % 2)], k + 1);
     if (was) this.play(t);
   }
+  /* lets the two videos go (memory for the listening); play or seek loads them again */
+  release() {
+    this.pause();
+    this.els.forEach(el => { if (el._url) { el.removeAttribute('src'); try { el.load(); } catch (e) { /* ignore */ } } el._url = null; el._k = null; });
+    this.ready = [null, null]; this.cur = null;
+    if (this.ac && this.ac.state === 'running') this.ac.suspend().catch(() => {});
+  }
   assetsPause() { if (this.p) this.p.assets.forEach(a => { if (a.kind === 'video' && !a.el.paused) a.el.pause(); }); }
   draw(t) {
     const ctx = this.ctx, p = this.p, W = p.W, H = p.H, el = this.cur;
@@ -1372,7 +1438,7 @@ class Engine {
     const vt = this.cv.captureStream(30).getVideoTracks();
     const at = this.dest ? this.dest.stream.getAudioTracks() : [];
     const mime = pickMime(OUT_MIMES);
-    const opts = { videoBitsPerSecond: p.W >= 1080 ? 12e6 : 6e6, audioBitsPerSecond: 160000 };
+    const opts = { videoBitsPerSecond: p.W >= 1080 ? 8e6 : p.W >= 720 ? 5e6 : 3e6, audioBitsPerSecond: 160000 };
     if (mime) opts.mimeType = mime;
     const rec = new MediaRecorder(new MediaStream(vt.concat(at)), opts);
     const chunks = [];
@@ -1431,7 +1497,7 @@ function setBar(label, fn, disabled) {
   $('#bar').hidden = !label;
 }
 function go(step) {
-  if (engine && step !== 'video') engine.pause();
+  if (engine && step !== 'video') engine.release();
   if (S.live && step !== 'filmer') stopLive();
   S.step = step; render(); window.scrollTo(0, 0);
   if (step === 'filmer') tryLive();
@@ -1443,6 +1509,13 @@ function render() {
   });
   const v = $('#view');
   ({ texte: viewTexte, filmer: viewFilmer, montage: viewMontage, video: viewVideo })[S.step](v);
+  if (crashNote && (S.step === 'montage' || S.step === 'video')) {
+    const n = document.createElement('section');
+    n.className = 'card crash'; n.setAttribute('role', 'status');
+    n.innerHTML = '<p class="note warn" style="margin:0">' + esc(crashNote) + '</p><button type="button" class="link" id="crashOk">Compris</button>';
+    v.prepend(n);
+    $('#crashOk').onclick = () => { crashNote = ''; n.remove(); };
+  }
 }
 
 /* ---------- step 1: text ---------- */
@@ -1700,7 +1773,7 @@ function viewMontage(v) {
     + '<div class="sub">Hauteur</div><input type="range" id="pos" min="0.55" max="0.82" step="0.01" value="' + s.pos + '" aria-label="Hauteur des sous-titres">'
     + '<div class="sub">Lettres</div><div class="chips">' + chip('upper', 'true', 'MAJUSCULES', s.upper) + chip('upper', 'false', 'minuscules', s.upper) + '</div>'
     + '<div style="margin-top:8px">' + swRow('tics', 'Retirer les tics de langage', '« euh », « du coup », « en fait », « genre », mots répétés', s.tics !== false) + '</div>'
-    + '<div class="sub">Écoute de ta voix</div><div class="chips">' + chip('asrm', 'rapide', 'Rapide (80 Mo)', asrKey()) + chip('asrm', 'precise', 'Précise (250 Mo)', asrKey()) + '</div>'
+    + '<div class="sub">Écoute de ta voix</div><div class="chips">' + chip('asrm', 'leger', 'Légère (40 Mo)', asrKey()) + chip('asrm', 'rapide', 'Rapide (80 Mo)', asrKey()) + chip('asrm', 'precise', 'Précise (250 Mo)', asrKey()) + '</div>'
     + '<p class="note">Se télécharge une fois, puis tout reste sur ton téléphone. La rapide marche sur tous les iPhone. La précise se trompe moins mais demande beaucoup de mémoire et 3 fois plus de temps : si elle ne tient pas, l\'app repasse en rapide.</p>'
     + '<div class="capdemo"><div><span id="demo" style="top:' + (s.pos * 100 - 3) + '%;color:' + esc(s.color) + ';font-size:' + (L.font * 150 / 1080 * 1.2).toFixed(1) + 'px">' + (s.upper ? 'LE MILIEU N\'A PLUS DE PATRON' : 'Le milieu n\'a plus de patron') + '</span></div></div>'
     + '</section>'
@@ -1712,7 +1785,7 @@ function viewMontage(v) {
     + '<div style="margin-top:8px">' + swRow('motion', 'Mouvements de caméra doux', 'Zooms lents, jamais moins de 5 s chacun', s.motion)
     + swRow('audio', 'Son amélioré', 'Grave coupé, voix compressée et plus présente', s.audio)
     + swRow('mirror', 'Image miroir', 'Inverse gauche et droite', s.mirror) + '</div>'
-    + '<div class="sub">Qualité</div><div class="chips">' + chip('quality', '1080', '1080p (TikTok)', s.quality) + chip('quality', '720', '720p (plus rapide)', s.quality) + '</div>'
+    + '<div class="sub">Qualité</div><div class="chips">' + chip('quality', '1080', '1080p (TikTok)', s.quality) + chip('quality', '720', '720p (plus rapide)', s.quality) + (s.quality === '540' ? chip('quality', '540', '540p (secours)', s.quality) : '') + '</div>'
     + '</section>';
   bindPhotos();
   v.querySelectorAll('.take').forEach(li => {
@@ -1780,12 +1853,21 @@ async function addAsset(f) {
   const a = { id: uid(), kind: f.type.startsWith('video') ? 'video' : 'image', trigger: '', layout: 'plein', ok: false, thumb: '' };
   try {
     if (a.kind === 'image') {
-      const url = await readURL(f), img = new Image();
-      img.src = url; await (img.decode ? img.decode() : once(img, 'load'));
-      a.el = img; a.ok = true;
+      const src = URL.createObjectURL(f), img = new Image();
+      img.src = src; await (img.decode ? img.decode() : once(img, 'load'));
+      let el = img;
+      const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      if (k < 1) {
+        const big = document.createElement('canvas'); big.width = Math.round(img.naturalWidth * k); big.height = Math.round(img.naturalHeight * k);
+        big.getContext('2d').drawImage(img, 0, 0, big.width, big.height);
+        const b = await new Promise(r => big.toBlob(r, 'image/jpeg', 0.9));
+        big.width = big.height = 1;
+        if (b) { el = new Image(); el.src = URL.createObjectURL(b); await (el.decode ? el.decode() : once(el, 'load')); img.src = BLANK; URL.revokeObjectURL(src); }
+      }
+      a.el = el; a.ok = true;
       const c = document.createElement('canvas'); c.width = 112; c.height = 112;
-      drawCover(c.getContext('2d'), img, 0, 0, 112, 112, 1, false, 0.5); a.thumb = c.toDataURL('image/jpeg', 0.7);
-      a.layout = img.naturalWidth > img.naturalHeight * 1.15 ? 'carte' : 'plein';
+      drawCover(c.getContext('2d'), el, 0, 0, 112, 112, 1, false, 0.5); a.thumb = c.toDataURL('image/jpeg', 0.7);
+      a.layout = el.naturalWidth > el.naturalHeight * 1.15 ? 'carte' : 'plein';
     } else {
       const url = URL.createObjectURL(f), r = await probe(url), el = mkVid(true);
       el.loop = true; el.src = url; a.el = el; a.thumb = r.thumb; a.ok = true;
@@ -1800,7 +1882,7 @@ function planKey() {
 }
 async function startMontage() {
   if (!S.takes.length) return;
-  if (S.plan && S.vstate === 'ready' && S.planKey === planKey()) { go('video'); return; }
+  if (S.plan && S.vstate === 'ready' && S.planKey === planKey()) { go('video'); if (engine && !engine.cur) engine.load(S.plan).catch(() => {}); return; }
   S.vstate = 'analysing'; S.result = null; S.msg = 'Préparation…';
   go('video');
   try {
@@ -1815,9 +1897,12 @@ async function startMontage() {
     S.msg = 'Montage…'; const el = $('#amsg'); if (el) el.textContent = S.msg;
     S.plan = makePlan(); S.planKey = planKey();
     if (!S.plan.segs.length) throw new Error('empty');
+    phase('montage');
     await getEngine().load(S.plan);
+    phase(null);
     S.vstate = 'ready';
   } catch (e) {
+    phase(null);
     S.vstate = 'error'; S.msg = e && e.message === 'empty' ? 'Aucun son de voix trouvé dans tes prises.' : 'Le montage n\'a pas pu se faire sur ce téléphone.';
   }
   if (S.step === 'video') render();
@@ -1880,13 +1965,13 @@ function viewVideo(v) {
   });
   $('#back').onclick = () => go('montage');
   if (S.result) bindResult();
-  setBar(S.result ? 'Enregistrer la vidéo' : 'Créer la vidéo', S.result ? saveVideo : exportNow);
+  setBar(S.result ? 'Enregistrer dans ma galerie' : 'Créer la vidéo', S.result ? saveVideo : exportNow);
 }
 function resultHTML() {
   return '<section class="card result"><div class="lbl">Ta vidéo est prête <span class="mute">' + fmt(S.result.dur) + ' · ' + S.result.ext.toUpperCase() + '</span></div>'
     + '<video controls playsinline src="' + S.result.url + '"></video>'
-    + '<button type="button" class="btn rec" id="save2">Enregistrer la vidéo</button>'
-    + '<p class="note">iPhone : choisis « Enregistrer la vidéo » pour l\'avoir dans Photos, ou TikTok directement. Android : elle arrive dans Téléchargements, visible depuis TikTok.</p>'
+    + '<button type="button" class="btn rec" id="save2">Enregistrer dans ma galerie</button>'
+    + '<p class="note">iPhone : dans le menu qui s\'ouvre, touche « Enregistrer la vidéo ». Elle arrive dans Photos, tu la publies ensuite depuis TikTok. Android : elle arrive dans Téléchargements.</p>'
     + '<div id="descBox" hidden><div class="sub">Description TikTok</div><button type="button" class="btn ghost wide" id="genDesc">Écrire la description avec Claude</button><div class="desc" id="descOut" hidden></div><button type="button" class="link" id="copyDesc" hidden>Copier la description</button></div>'
     + '</section>';
 }
@@ -1925,9 +2010,11 @@ async function exportNow() {
   $('#cancel').onclick = () => en.cancel();
   try { wake = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { wake = null; }
   let blob = null;
+  phase('export', { q: en.p.W });
   try {
     blob = await en.exportVideo(f => { const pc = Math.min(99, Math.floor(f * 100)); const a = $('#pct'), b = $('#pbar'); if (a) a.textContent = pc + ' %'; if (b) b.style.width = pc + '%'; });
   } catch (e) { toast('La création a échoué sur ce téléphone.', 4000); }
+  phase(null);
   try { if (wake) await wake.release(); } catch (e) { /* ignore */ }
   wake = null;
   if (blob && blob.size > 1000) {
@@ -1955,7 +2042,7 @@ async function saveVideo() {
   if (FRAMED) { toast('Enregistrement indisponible dans cette vue : ouvre le lien dans Safari ou Chrome.', 4000); return; }
   const file = new File([r.blob], name, { type: r.blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file] }); toast('Si tu as touché « Enregistrer la vidéo », elle est dans Photos.', 4000); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = r.url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
@@ -1990,7 +2077,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store };
+if (location.hash === '#debug') window.__studio = { S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
