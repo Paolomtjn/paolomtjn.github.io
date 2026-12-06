@@ -329,12 +329,15 @@ const LOOKS = {
   cine: { label: 'Ciné', ops: [['soft-light', '#1F6E70', 0.26], ['overlay', '#FF9A4D', 0.06]], vig: 0.42, chip: 'linear-gradient(135deg,#e39a5c,#1f5c62 65%,#0c1f22)' },
   nb: { label: 'Noir & blanc', ops: [['saturation', '#808080', 1]], vig: 0.34, chip: 'linear-gradient(135deg,#eee,#333)' },
 };
-/* a shot starts 1 frame before the first sound of the word (pre), ends after its last sound fades (post);
-   any blank longer than « gap » goes: what stays of it is post + pre */
-const CUTS = { aucune: null, douces: { pre: 0.1, post: 0.28, gap: 0.6 }, normales: { pre: 0.04, post: 0.16, gap: 0.32 }, serrees: { pre: 0.02, post: 0.1, gap: 0.2 } };
+/* a shot starts just before the first sound of the word (pre), ends after its last sound fades (post);
+   only a real blank goes (longer than « gap »), and only if the cut takes away at least « min »: a cut that removes a hair
+   makes the face jump for nothing (the choppy look) — the breath and the short pause of the take stay, as he said it */
+const CUTS = { aucune: null, douces: { pre: 0.12, post: 0.32, gap: 0.9, min: 0.35 }, normales: { pre: 0.05, post: 0.24, gap: 0.55, min: 0.25 }, serrees: { pre: 0.03, post: 0.14, gap: 0.32, min: 0.15 } };
 const VAD_V = 3; // v3: the start of each shot found to 10 ms, right on the first sound of the word
 const PREROLL = 0.3; // s: how long before the cut the next shot starts rolling (silent)
-const SAFE = 0.025; // s: the next shot is aimed that much before its planned start, never after
+const SAFE = 0.025;
+const RING_LAG = 3; // smooth export: the images leave their queue 3 images (100 ms) after the browser shows them
+const REC_DELAY = 0.04; // s: the file's sound delayed to match (measured: sound 10 to 20 ms after the image, like in real life; without it, image late) // s: the next shot is aimed that much before its planned start, never after
 const FUNC = new Set("le la les l un une des du de d au aux et ou à a en dans sur pour par avec sans sous chez ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs que qu qui je j tu il elle on nous vous ils elles me m te t se s ne n y mais donc car si".split(' '));
 const OUT_MIMES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 const CAM_MIMES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
@@ -847,7 +850,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'17' || 0;
+const APP_V = +'18' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -1447,10 +1450,22 @@ function spread(from, toks) {
   let acc = 0;
   return toks.map(t => { const a = s + acc / W * (e - s); acc += syll(t) + 0.35; return { w: t, s: a, e: s + acc / W * (e - s) }; });
 }
-/* what he said keeps the script's punctuation and spelling: Whisper puts few commas, almost never « ! », and mishears names.
+/* a rough French sound of a word: « induire » and « dur », « Mbappé » and « bapé » come close */
+const phon = s => norm(s).replace(/[^a-z ]/g, '').replace(/qu/g, 'k').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/ph/g, 'f').replace(/gn/g, 'n')
+  .replace(/h/g, '').replace(/eau|au/g, 'o').replace(/ou/g, 'u').replace(/ai|ei/g, 'e').replace(/[ae][nm](?![aeiouy])/g, 'a').replace(/[iy][nm](?![aeiouy])/g, 'e')
+  .replace(/y/g, 'i').replace(/(.)\1+/g, '$1').replace(/[stdxe]\b/g, '').replace(/\s+/g, '');
+const simPh = (a, b) => {
+  const x = phon(a), y = phon(b);
+  if (!x || !y) return 0;
+  if (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))) return 0.75;
+  return 1 - lev(x, y) / Math.max(x.length, y.length);
+};
+/* what he said keeps the script's punctuation and spelling: Whisper puts few commas, almost never « ! », and mishears words.
    Each word said that is found in the script, in the same order, takes the script's spelling and the sign after it
-   (« beIN » and not « Bein », a capital after a full stop). Between two such words, a short bit that sounds like a name
-   of the script becomes that name (« Ya Touré » → « Yaya Touré »). */
+   (« beIN » and not « Bein », a capital after a full stop). Between two such words, a short bit that is not in the script
+   becomes the script's words when Whisper surely misheard them: about as many words, and they sound alike (« dur » → « induire »)
+   or he read the script almost word for word; a name of the script that sounds alike too (« Ya Touré » → « Yaya Touré »).
+   A real change of his (other words, a different length) stays as he said it. */
 function punctFrom(ref, words) {
   const toks = gluePunct(String(ref || '').split(/\s+/).filter(Boolean).map(w => ({ w, s: 0, e: 0 }))).map(t => t.w);
   if (!toks.length || !words.length) return words;
@@ -1463,12 +1478,17 @@ function punctFrom(ref, words) {
   for (let i = 0, j = 0; i < n && j < m;) {
     if (a[i] && a[i] === b[j]) { pairs.push([i, j]); i++; j++; } else if (L[(i + 1) * M + j] >= L[i * M + j + 1]) i++; else j++;
   }
-  const out = [];
+  const out = [], faithful = L[0] >= m * 0.9;   // he read the script almost word for word
   let pi = -1, pj = -1;
   const gap = (i1, j1) => {
     const st = toks.slice(pi + 1, i1), sw = words.slice(pj + 1, j1);
-    if (st.length && sw.length && st.length <= 4 && sw.length <= 4 && st.some(isCap) && sim(st.join(' '), sw.map(w => w.w).join(' ')) >= 0.5) out.push(...spread(sw, st));
-    else out.push(...sw.map(w => Object.assign({}, w)));
+    if (st.length && sw.length) {   // between two words found in the script (or the start / end of both): the same place
+      const wrote = st.join(' '), said = sw.map(w => w.w).join(' ');
+      const name = st.length <= 4 && sw.length <= 4 && st.some(isCap) && sim(wrote, said) >= 0.5;
+      const misheard = Math.abs(st.length - sw.length) <= 1 && st.length <= 5 && sw.length <= 5 && (faithful || simPh(wrote, said) >= 0.45);
+      if (name || misheard) { out.push(...spread(sw, st)); return; }
+    }
+    out.push(...sw.map(w => Object.assign({}, w)));
   };
   for (const [i, j] of pairs) {
     gap(i, j);
@@ -1577,7 +1597,7 @@ function keepIntervals(segs, dur, level) {
   const out = []; let lastEnd = -1;
   for (const g of segs) {
     const l = out[out.length - 1];
-    if (l && g.s - lastEnd <= p.gap) l.e = Math.min(dur, g.e + p.post);
+    if (l && (g.s - lastEnd <= p.gap || g.s - lastEnd - p.pre - p.post < (p.min || 0))) l.e = Math.min(dur, g.e + p.post);
     else {
       const s = Math.max(0, g.s - p.pre), e = Math.min(dur, g.e + p.post);
       if (l && s <= l.e) l.e = e; else out.push({ s, e });
@@ -2247,7 +2267,7 @@ function roundRect(ctx, x, y, w, h, r) {
 const easeOut = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
 function drawAsset(ctx, a, t, W, H) {
   const el = a.el, u = (t - a.s) / (a.e - a.s);
-  const al = clamp((t - a.s) / 0.12, 0, 1) * clamp((a.e - t) / 0.16, 0, 1), punch = 1 - easeOut((t - a.s) / 0.3);
+  const al = (a.joinIn ? 1 : clamp((t - a.s) / 0.12, 0, 1)) * (a.joinOut ? 1 : clamp((a.e - t) / 0.16, 0, 1)), punch = 1 - easeOut((t - a.s) / 0.3);
   ctx.save(); ctx.globalAlpha = al;
   if (a.layout === 'plein') drawCover(ctx, el, 0, 0, W, H, (1 + 0.05 * ease(u)) * (1 + 0.05 * punch), false, 0.5);
   else {
@@ -2283,13 +2303,15 @@ function matchIdx(words, trigger) {
 }
 /* the photo rule, like an editor:
    - it comes in right on the word that names it (a hair before), never during the hook (first 1.2 s) nor the last 2 s: those are your face
-   - it stays until the end of the phrase, 2.2 to 4.5 s (3.2 s when the phrase does not fit that)
-   - at least 2.5 s of your face between two photos
-   - a photo only shows while you talk about it: if its word comes too soon, it comes in a little later in the same sentence (2.5 s at most),
-     or the next time you say the word
-   - too many photos for the video: second pass with 1.5 s of face and 1.8 s photos, then the ones left are not shown
+   - it stays until the end of the phrase, 2.2 to 4 s (3 s when the phrase does not fit that)
+   - at least 2 s of your face between two photos; when he names someone else soon after, the photo before ends sooner to leave room
+     (never under its minimum)
+   - a photo only shows while you talk about it: if its word comes too soon, it comes in a little later in the same sentence (2.5 s at most,
+     and at least 1 s before the sentence ends), or the next time he says the name
+   - names one after the other: a second pass with 0.8 s of face and 1.6 s photos, then a third where the photos follow each other
+     straight, like a fast edit (1.4 s each, 3 in a row at most); the ones left are not shown
    - a photo without a word goes at the start of a sentence, as far as possible from the others */
-const PH_RULE = { head: 1.2, tail: 2, min: 2.2, max: 4.5, dflt: 3.2, gap: 2.5, lead: 0.04, late: 2.5, tight: { gap: 1.5, min: 1.8 } };
+const PH_RULE = { head: 1.2, tail: 2, min: 2.2, max: 4, dflt: 3, gap: 2, lead: 0.04, late: 2.5, inSent: 1, tight: { gap: 0.8, min: 1.6 }, chain: { gap: 0, min: 1.4, run: 3 } };
 function scheduleAssets(words, total) {
   if (!S.photosOn || S.havePhotos == null) return [];
   // « Oui » : ses photos ; « Non » : celles que l'app a trouvées
@@ -2310,19 +2332,43 @@ function scheduleAssets(words, total) {
     return R.dflt;
   };
   const fits = (s, e, gap) => s >= lo - 1e-6 && e <= hi + 1e-6 && res.every(r => e + gap <= r.s || s >= r.e + gap);
+  const ATT = 0.8; // closer than this, two photos follow each other straight
   const put = (a, i, P) => {
-    const s = at(i), e = Math.min(total, s + hold(i, P.min));
-    if (e - s < P.min - 0.01 || !fits(s, e, P.gap)) return false;
+    const s = at(i);
+    if (s < lo - 1e-6 || s + P.min > hi + 1e-6) return false;
+    let e = Math.min(total, hi, s + hold(i, P.min)), prev = null, next = null;
+    for (const r of res) { if (r.s <= s) { if (!prev || r.s > prev.s) prev = r; } else if (!next || r.s < next.s) next = r; }
+    if (next && e + P.gap > next.s) e = next.s - P.gap;
+    let pe = prev ? prev.e : -Infinity;
+    if (prev && pe + P.gap > s) pe = s - P.gap;   // the photo before ends sooner to leave room
+    if (P.run) {   // straight from one photo to the next: no flash of face in between, and never more than P.run in a row
+      if (prev && s - pe < ATT) pe = s;
+      if (next && next.s - e < ATT) e = next.s;
+      const l = res.slice().sort((p, q) => p.s - q.s); let n = 1;
+      if (prev && pe >= s) for (let k = l.indexOf(prev); k >= 0; k--) { n++; if (!k || l[k].s - l[k - 1].e >= ATT) break; }
+      if (next && e >= next.s) for (let k = l.indexOf(next); k < l.length; k++) { n++; if (k === l.length - 1 || l[k + 1].s - l[k].e >= ATT) break; }
+      if (n > P.run) return false;
+    }
+    if (e - s < P.min - 0.01 || (prev && pe - prev.s < P.min - 0.01)) return false;
+    if (prev) prev.e = pe;
     res.push(Object.assign({}, a, { s, e })); done.add(a); return true;
   };
-  // where it may come in for the word i0: on it, else later in the same sentence (starts of phrases first, then any word)
+  // where it may come in for the word i0: on it, else later in the same sentence (starts of phrases first, then any word),
+  // never in the last second of the sentence
   const spots = i0 => {
-    const ph = [], any = [];
-    for (let i = i0 + 1; i < words.length && words[i].s - words[i0].s <= R.late && !SENT_END.test(words[i - 1].w); i++) (startsPhrase(i) ? ph : any).push(i);
+    let k = i0; while (k < words.length - 1 && !SENT_END.test(words[k].w)) k++;
+    const fin = words[k].e, ph = [], any = [];
+    for (let i = i0 + 1; i < words.length && words[i].s - words[i0].s <= R.late && fin - words[i].s >= R.inSent; i++) (startsPhrase(i) ? ph : any).push(i);
     return [i0].concat(ph, any);
   };
-  const want = list.map(a => ({ a, idx: matchIdx(words, a.trigger) }));
-  for (const P of [R, R.tight]) {
+  const want = list.map(a => {
+    let idx = matchIdx(words, a.trigger);
+    // a photo found by the app also comes in when he says the name alone later on (« Pérez » after « Florentino Pérez »)
+    const nom = a.auto && a.sujet ? String(a.sujet).split(/[\s-]+/).pop() : '';
+    if (nom.length >= 4) idx = [...new Set(idx.concat(matchIdx(words, nom)))].sort((p, q) => p - q);
+    return { a, idx };
+  });
+  for (const P of [R, R.tight, R.chain]) {
     // with a word: every time it is said, in the order of the video
     want.filter(x => x.idx.length).flatMap(x => x.idx.map(i0 => ({ a: x.a, i0 }))).sort((p, q) => p.i0 - q.i0).forEach(({ a, i0 }) => {
       if (done.has(a)) return;
@@ -2346,7 +2392,10 @@ function scheduleAssets(words, total) {
       }
     });
   }
-  return res.sort((p, q) => p.s - q.s);
+  res.sort((p, q) => p.s - q.s);
+  // two photos that follow each other straight: a clean cut from one to the next (no fade, one whoosh)
+  res.forEach((r, k) => { const nx = res[k + 1]; if (nx && nx.s - r.e < 0.02) { r.e = nx.s; r.joinOut = nx.joinIn = true; } });
+  return res;
 }
 
 /* ---------- media helpers ---------- */
@@ -2591,8 +2640,9 @@ function outTimeOf(p, ph) {
 class Engine {
   constructor() {
     this.cv = document.createElement('canvas'); this.cv.width = 1080; this.cv.height = 1920;
-    this.ctx = this.cv.getContext('2d');
+    this.ctx = this.cv.getContext('2d'); this.ctx.imageSmoothingQuality = 'high';
     this.els = [mkVid(false), mkVid(false)];
+    this.cap = null; // export: the image is sent at a steady 30 images/s, each one just after it is painted
     this.ready = [null, null]; this.gains = [];
     this.k = 0; this.t = 0; this.playing = false; this.switching = false; this.drew = false;
     this.ac = null; this.rec = null; this.onTime = null; this.onEnd = null;
@@ -2615,7 +2665,9 @@ class Engine {
     this.wet = ac.createGain(); this.dry = ac.createGain();
     bus.connect(hp); hp.connect(comp); comp.connect(this.wet); bus.connect(this.dry);
     this.wet.connect(lim); this.dry.connect(lim);
-    lim.connect(ac.destination); if (this.dest) lim.connect(this.dest);
+    lim.connect(ac.destination);
+    // the file's sound goes through a delay: the images of a smooth export come out of their queue that much later
+    this.recDelay = ac.createDelay(1); this.recDelay.delayTime.value = 0; lim.connect(this.recDelay); if (this.dest) this.recDelay.connect(this.dest);
     // sound effects: their own level, straight to the limiter (the voice compressor never pumps on them)
     this.fx = ac.createGain(); this.fx.gain.value = 1; this.fx.connect(lim);
     const nb = this.noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = nb.getChannelData(0);
@@ -2647,7 +2699,7 @@ class Engine {
     for (const a of p.assets) {
       const tin = a.s - 0.24, tout = a.e - 0.18;
       if (t0 < tin && t >= tin) this.whoosh(0.9, a.s - t, true);
-      if (t0 < tout && t >= tout) this.whoosh(0.5, a.e - t, false);
+      if (!a.joinOut && t0 < tout && t >= tout) this.whoosh(0.5, a.e - t, false);
     }
   }
   setAudio(on) { if (!this.ac) return; this.wet.gain.value = on ? 1.6 : 0; this.dry.gain.value = on ? 0 : 1; }
@@ -2704,10 +2756,10 @@ class Engine {
   }
   loop() {
     cancelAnimationFrame(this.raf);
-    const f = () => { if (!this.playing) return; this.tick(); this.raf = requestAnimationFrame(f); };
+    const f = ts => { if (!this.playing) return; this.tick(ts); this.raf = requestAnimationFrame(f); };
     this.raf = requestAnimationFrame(f);
   }
-  tick() {
+  tick(ts) {
     if (this.switching) return;
     const p = this.p, seg = p.segs[this.k], el = this.cur, left = seg.e - el.currentTime;
     if (el.paused && !el.ended && !el.seeking) { const pr = el.play(); if (pr) pr.catch(() => {}); } // iOS stopped it: on again
@@ -2722,7 +2774,62 @@ class Engine {
     }
     if (left <= 0.008 || el.ended) { if (this.pre && this.pre.k === this.k + 1 && !this.pre.el.paused) this.swap(); else this.advance(); return; }
     const t = seg.o + Math.max(0, el.currentTime - seg.s);
+    if (this.cap) {
+      if (!this.capDue(ts)) return;
+      if (this.ring) this.emit();
+      else { this.t = t; this.draw(t); this.send(); this.onTime && this.onTime(t); }
+      return;
+    }
     this.t = t; this.draw(t); this.onTime && this.onTime(t);
+  }
+  send() { if (this.cap && this.cap.tr) this.cap.tr.requestFrame(); }
+  /* smooth export: each image of the take is painted (subtitles, photos, zoom at ITS time) into a small queue the moment the browser shows it;
+     a steady clock then sends, every 1/30 s, the image whose time is closest to the clock's, 3 images behind.
+     The browser shows the images of a video a little irregularly (17, 33, 50 ms): the queue absorbs that, the file gets every image once,
+     at regular times. The sound of the file is delayed to stay in step (recDelay, REC_DELAY). */
+  ringOn() {
+    const p = this.p;
+    this.ring = Array.from({ length: RING_LAG + 4 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x, t: -1 }; });
+    this.ri = 0; this.target = null;
+    for (const el of this.els) {
+      if (el._watch) continue;
+      el._watch = true;
+      const f = (now, md) => { this.onVideoFrame(el, md.mediaTime); el.requestVideoFrameCallback(f); };
+      el.requestVideoFrameCallback(f);
+    }
+  }
+  ringOff() { if (this.ring) this.ring.forEach(r => { r.c.width = r.c.height = 1; }); this.ring = null; }
+  onVideoFrame(el, mt) {
+    const p = this.p;
+    if (!this.ring || !this.playing || this.switching || !p) return;
+    const seg = el._k != null && p.segs[el._k];
+    // only the images of the shot itself: the one that covers its start (it rolled before its cut) up to the last one before its end
+    if (!seg || mt <= seg.s - 1 / 30 || mt >= seg.e) return;
+    const t = seg.o + Math.max(0, mt - seg.s);
+    const r = this.ring[this.ri]; this.ri = (this.ri + 1) % this.ring.length;
+    this.draw(t, el, r.x); r.t = t;
+  }
+  emit(drain) {
+    const fr = this.ring.filter(r => r.t >= 0);
+    if (!fr.length) { this.draw(this.t); this.send(); return; }
+    const L = RING_LAG / 30; let newest = -1; for (const r of fr) newest = Math.max(newest, r.t);
+    if (this.target == null) this.target = newest - L; else this.target += 1 / 30;
+    const err = newest - L - this.target;
+    if (drain) this.target = Math.min(this.target, newest);   // the end: the last images of the queue, one by one
+    else if (Math.abs(err) > 1.5 / 30) this.target += Math.round(err * 30) / 30;   // the take went faster or slower (or stalled): back in step
+    let best = fr[0]; for (const r of fr) if (Math.abs(r.t - this.target) < Math.abs(best.t - this.target)) best = r;
+    this.ctx.globalAlpha = 1; this.ctx.globalCompositeOperation = 'source-over';
+    this.ctx.drawImage(best.c, 0, 0); this.send();
+    this.t = best.t; this.onTime && this.onTime(best.t);
+  }
+  /* export: an image every 1/30 s on a steady clock (the frames of the screen), painted then sent at once:
+     the file gets regular images (a player at 30 images/s shows each one once), and the canvas is painted half as often */
+  capDue(ts) {
+    const c = this.cap, now = ts || performance.now(), step = 1000 / 30;
+    if (c.next == null || now - c.next > step * 2) c.next = now;   // first image, or after a stall: start again from now
+    if (now < c.next - 6) return false;
+    c.next += step;
+    return true;
   }
   /* the cut itself: sound and image change at the same instant, the recording never stops */
   swap() {
@@ -2732,8 +2839,7 @@ class Engine {
     old.pause();
     this.lat = clamp(this.lat + (g.s - SAFE - el.currentTime) * 0.5, 0, 0.25); // early or late this time: corrected for the next cut
     this.k = k; this.cur = el;
-    const t = g.o + Math.max(0, el.currentTime - g.s);
-    this.t = t; this.draw(t); this.onTime && this.onTime(t);
+    if (!this.cap) { const t = g.o + Math.max(0, el.currentTime - g.s); this.t = t; this.draw(t); this.onTime && this.onTime(t); }
     if (k + 1 < p.segs.length) this.ready[(k + 1) % 2] = this.seekEl(this.els[(k + 1) % 2], k + 1, this.preAt(k + 1));
   }
   async advance() {
@@ -2756,6 +2862,7 @@ class Engine {
     await firstFrame(el);
     const seg = p.segs[k];
     this.t = seg.o + Math.max(0, el.currentTime - seg.s); this.draw(this.t);
+    if (this.cap) { if (this.ring) { this.ring.forEach(r => { r.t = -1; }); this.target = null; this.ctx.drawImage(this.cv, 0, 0); } this.send(); this.cap.next = null; }
     if (this.rec && this.rec.state === 'paused' && !this.held) { try { this.rec.resume(); } catch (e) { /* ignore */ } }
     this.ready[(k + 1) % 2] = this.seekEl(this.els[(k + 1) % 2], k + 1, this.preAt(k + 1));
     this.switching = false;
@@ -2783,8 +2890,9 @@ class Engine {
     if (this.ac && this.ac.state === 'running') this.ac.suspend().catch(() => {});
   }
   assetsPause() { if (this.p) this.p.assets.forEach(a => { if (a.kind === 'video' && !a.el.paused) a.el.pause(); }); }
-  draw(t) {
-    const ctx = this.ctx, p = this.p, W = p.W, H = p.H, el = this.cur;
+  draw(t, el, ctx) {
+    ctx = ctx || this.ctx; el = el || this.cur;
+    const p = this.p, W = p.W, H = p.H;
     if (!el || el.readyState < 2) { if (this.drew) return; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawCaps(ctx, t, p); return; }
     this.drew = true;
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -2807,10 +2915,18 @@ class Engine {
     const p = this.p;
     if (!this.cv.captureStream || !window.MediaRecorder) throw new Error('unsupported');
     this.ensureAudio(); this.unlock();
-    const vt = this.cv.captureStream(30).getVideoTracks();
+    // steady images: sent by hand on a steady clock where the browser allows it (else it takes 30 images/s by itself);
+    // taken from the queue of the take's images where the browser tells when it shows one
+    let vt = null;
+    const tr = this.cv.captureStream(0).getVideoTracks()[0];
+    if (tr && typeof tr.requestFrame === 'function') { vt = [tr]; this.cap = { tr, next: null }; }
+    else { if (tr) tr.stop(); vt = this.cv.captureStream(30).getVideoTracks(); this.cap = { tr: null, next: null }; }
+    const smooth = !!(window.HTMLVideoElement && HTMLVideoElement.prototype.requestVideoFrameCallback) && !store.get('exportSimple', false);
+    if (smooth) this.ringOn();
+    if (this.recDelay) this.recDelay.delayTime.value = smooth ? REC_DELAY : 0;
     const at = this.dest ? this.dest.stream.getAudioTracks() : [];
     const mime = pickMime(OUT_MIMES);
-    const opts = { videoBitsPerSecond: p.W >= 1080 ? 8e6 : p.W >= 720 ? 5e6 : 3e6, audioBitsPerSecond: 160000 };
+    const opts = { videoBitsPerSecond: p.W >= 1080 ? 12e6 : p.W >= 720 ? 7e6 : 4e6, audioBitsPerSecond: 192000 };
     if (mime) opts.mimeType = mime;
     const rec = new MediaRecorder(new MediaStream(vt.concat(at)), opts);
     const chunks = [];
@@ -2830,17 +2946,35 @@ class Engine {
     }
     // the recorder runs before the first frame moves, and the image is painted at every frame from the first instant:
     // the two tracks of the file start at the same moment (a still canvas sends no image, and the file would then shift them)
-    this.draw(0); rec.start(1000);
+    // the two videos loaded and in place BEFORE the recording: loading the second one while the first plays froze the image ~0.3 s
+    await Promise.race([Promise.all(this.ready.filter(Boolean)).catch(() => {}), sleep(5000)]);
+    await this.warm();
+    const still = ts => { if (!this.cap || this.capDue(ts)) { this.draw(0); this.send(); } };
+    still(); rec.start(1000);
     const t0 = performance.now();
-    await new Promise(r => { const f = () => { this.draw(0); if (performance.now() - t0 < 160) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
-    await this.play(0);
-    await ended;
+    await new Promise(r => { const f = ts => { still(ts); if (performance.now() - t0 < 160) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
+    try { await this.play(0); await ended; }
+    catch (e) { this.cap = null; this.ringOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; try { rec.stop(); } catch (x) { /* ignore */ } this.rec = null; this.onTime = prevOnTime; vt.forEach(tr => tr.stop()); throw e; }
+    // the last images still in the queue, then the end of the delayed sound
+    if (this.ring) { const end = performance.now() + 160; await new Promise(r => { const f = ts => { if (this.capDue(ts)) this.emit(true); if (performance.now() < end) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); }
     await sleep(150);
     rec.stop(); await stopped;
-    this.rec = null; this.onTime = prevOnTime;
+    this.rec = null; this.cap = null; this.ringOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; this.onTime = prevOnTime;
     vt.forEach(tr => tr.stop());
     if (this.cancelled) return null;
     return new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
+  }
+  /* both videos decode a few images (silent) before the recording: the first seconds then play without a hiccup */
+  async warm() {
+    const p = this.p; if (!p || !p.segs.length) return;
+    for (const [i, el] of this.els.entries()) {
+      const k = el._k; if (k == null || !p.segs[k]) continue;
+      const at = i === 0 && k === 0 ? p.segs[0].s : this.preAt(k), was = el.muted;
+      el.muted = true;
+      try { await el.play(); await sleep(250); } catch (e) { /* ok */ }
+      el.pause(); el.muted = was;
+      el.currentTime = at; await once(el, 'seeked', 3000);
+    }
   }
   bench() {
     const t0 = performance.now();
@@ -3388,7 +3522,7 @@ function photosHTML() {
   if (S.havePhotos === true) {
     h += '<label class="drop">+ Choisir des photos ou des vidéos<input type="file" accept="image/*,video/*" multiple class="vh" id="assetIn"></label>'
       + '<ul class="assets">' + S.assets.filter(a => !a.auto).map(assetLi).join('') + '</ul>'
-      + '<p class="note">Chaque photo arrive pile sur le mot indiqué et reste jusqu\'à la fin de ta phrase (2 à 4 s). Jamais sur ton accroche ni sur la fin, et toujours un moment sur ton visage entre deux photos. Sans mot, elle se place au début d\'une phrase.</p>';
+      + '<p class="note">Chaque photo arrive pile sur le mot indiqué et reste jusqu\'à la fin de ta phrase (2 à 4 s). Jamais sur ton accroche ni sur la fin, et un moment sur ton visage entre deux photos (quand tu enchaînes les noms, les photos s\'enchaînent aussi). Sans mot, elle se place au début d\'une phrase.</p>';
   }
   return h;
 }
@@ -3461,16 +3595,17 @@ async function addAsset(f, extra) {
    candidates and keeps only those that clearly show that subject. Nothing to install, no account. */
 const WM = { wd: 'https://www.wikidata.org/w/api.php', cm: 'https://commons.wikimedia.org/w/api.php' };
 const PH = { busy: false, msg: '', pct: 0, err: '', job: null };
+const PH_MAX = 14, PH_WANT = 8; // subjects looked at, photos wanted per video
 const SYS_PHOTOS = BASE_IA + `
 
 Tu choisis les photos d’un TikTok face caméra de Paolo (sport, surtout du foot). On te donne ce qu’il dit dans la vidéo. Une photo apparaît quelques secondes au moment où il prononce certains mots.
-Choisis 2 à 5 moments où une photo aide vraiment à comprendre ou à reconnaître de qui ou de quoi il parle. Seulement des sujets PRÉCIS, identifiables sans erreur : une personne nommée (joueur, entraîneur, président, dirigeant, journaliste), un stade, un bâtiment, un lieu, un trophée. Jamais une idée (« l’argent », « la pression »), un match précis, un logo, un graphique ou une capture d’écran.
+Choisis 8 à 12 moments (au moins 8 dès qu’il cite assez de sujets ; moins seulement si le texte n’en a vraiment pas), répartis sur toute la vidéo, du début à la fin, où une photo aide à comprendre ou à reconnaître de qui ou de quoi il parle. Seulement des sujets PRÉCIS, identifiables sans erreur : une personne nommée (joueur, entraîneur, président, dirigeant, propriétaire, agent, journaliste), un stade, un bâtiment, une ville ou un pays dont il parle (une vue reconnaissable), un trophée. Pour un club, prends son stade (« Parc des Princes » quand il parle du PSG) ; pour une compétition, son trophée. Passe en revue TOUTES les personnes et tous les lieux qu’il nomme avant de choisir. Jamais une idée (« l’argent », « la pression »), un match précis, un logo, un graphique ou une capture d’écran.
 Pour chaque moment :
 - « dit » : 1 à 4 mots EXACTS de son texte, recopiés tels quels, là où la photo doit apparaître (en général le nom du sujet, la première fois qu’il le cite).
 - « sujet » : le nom complet et exact (« Ousmane Dembélé », « Parc des Princes »).
 - « precision » : ce qui l’identifie sans confusion possible (« footballeur français, attaquant du PSG »). Seulement ce que dit le texte ou ce qui est certain.
 - « contexte » : ce que la photo doit montrer d’après le texte (« avec le maillot du PSG », « le stade vu de l’intérieur »), ou "".
-Un sujet n’apparaît qu’une fois. Espace les moments : jamais deux photos dans la même phrase. S’il ne parle d’aucun sujet précis, réponds une liste vide.
+Chaque sujet une seule fois dans ta liste. Jamais deux photos dans la même phrase. S’il ne parle d’aucun sujet précis, réponds une liste vide.
 Réponds UNIQUEMENT en JSON : {"photos":[{"dit":"…","sujet":"…","precision":"…","contexte":"…"}]}`;
 const SYS_SUJETS = BASE_IA + `
 
@@ -3541,7 +3676,7 @@ async function choisirPhotos(texte, say) {
   const sujets = r.photos.map(x => ({ dit: String((x && x.dit) || '').trim(), sujet: String((x && x.sujet) || '').trim(), precision: String((x && x.precision) || '').trim(), contexte: String((x && x.contexte) || '').trim() }))
     .filter(x => x.sujet && !vus.has(x.sujet.toLowerCase()) && vus.add(x.sujet.toLowerCase()))
     .map(x => { if (!ditDans(texte, x.dit)) { const nom = x.sujet.split(/\s+/).pop(); x.dit = ditDans(texte, nom) ? nom : ''; } return x; })
-    .filter(x => x.dit).slice(0, 5);
+    .filter(x => x.dit).slice(0, PH_MAX);
   if (!sujets.length) return [];
   // 2. exactly who: Wikidata
   say('J\'identifie chacun sur Wikidata…', 16);
@@ -3584,7 +3719,10 @@ async function choisirPhotos(texte, say) {
         msg.push({ type: 'text', text: 'Photo ' + (k + 1) + ' : ' + m.c.titre.replace(/^(File|Fichier):/, '') + (m.c.desc ? ' (' + m.c.desc + ')' : '') + (m.c.date ? ', ' + m.c.date : '') });
         msg.push({ type: 'image_url', image_url: { url: m.d } });
       });
-      const v = await gemini(SYS_VOIR, msg, v => v && Array.isArray(v.ordre));
+      const voir = () => gemini(SYS_VOIR, msg, v => v && Array.isArray(v.ordre));
+      let v;
+      try { v = await voir(); }
+      catch (e) { if (e.code !== 'quota') throw e; say('Gemini souffle un peu (beaucoup de photos à vérifier) : je reprends dans 20 s…'); await sleep(20000); v = await voir(); }
       const ordre = [...new Set(v.ordre.map(n => +n).filter(n => n >= 1 && n <= imgs.length))];
       if (ordre.length) items.push({ dit: x.dit, sujet: x.sujet, q, choix: ordre.map(n => imgs[n - 1].c.titre), i: 0 });
     } catch (e) {
@@ -3593,6 +3731,16 @@ async function choisirPhotos(texte, say) {
     }
   }
   if (!items.length && derniere) throw derniere;
+  // fewer than 8: a second photo of a subject he names again later on (it comes in the next time he says it)
+  const mots = motsPos(texte);
+  for (const it of items.slice()) {
+    if (items.length >= PH_WANT) break;
+    const nom = it.sujet.split(/\s+/).pop(), dit = matchIdx(mots, it.dit).length >= 2 ? it.dit : nom.length >= 3 && matchIdx(mots, nom).length >= 2 ? nom : '';
+    if (it.choix.length < 2 || !dit) continue;
+    const tous = it.choix;
+    it.choix = tous.filter((c, n) => n % 2 === 0);
+    items.push({ dit, sujet: it.sujet, q: it.q, choix: tous.filter((c, n) => n % 2 === 1), i: 0, bis: true });
+  }
   return items;
 }
 async function poserPhoto(it) {
@@ -3610,7 +3758,7 @@ function chercherPhotos(force) {
       if (!gemKey()) throw Object.assign(new Error('pas de clé'), { code: 'nokey' });
       const texte = photoTexte();
       if (nwords(texte) < 15) throw Object.assign(new Error('court'), { code: 'court' });
-      const k = hashTxt(texte);
+      const k = hashTxt(texte) + '.8';
       let plan = store.get('photosAuto', null);
       if (force || !plan || plan.k !== k || !Array.isArray(plan.items)) { plan = { k, items: await choisirPhotos(texte, say) }; store.set('photosAuto', plan); }
       autos().forEach(a => { if (a.el && a.el.src && a.el.src.startsWith('blob:')) URL.revokeObjectURL(a.el.src); });
@@ -3644,7 +3792,7 @@ async function autrePhoto(a, btn) {
     S.assets[S.assets.indexOf(a)] = b;
     if (a.el && a.el.src && a.el.src.startsWith('blob:')) URL.revokeObjectURL(a.el.src);
     const plan = store.get('photosAuto', null);
-    if (plan && Array.isArray(plan.items)) { const x = plan.items.find(y => y.sujet === it.sujet); if (x) { x.i = it.i; store.set('photosAuto', plan); } }
+    if (plan && Array.isArray(plan.items)) { const x = plan.items.find(y => y.sujet === it.sujet && !y.bis === !it.bis); if (x) { x.i = it.i; store.set('photosAuto', plan); } }
   } else toast('Cette photo ne se charge pas');
   phRefresh();
 }
