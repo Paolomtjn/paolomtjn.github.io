@@ -212,6 +212,8 @@ input[type=range]{width:100%;accent-color:var(--ink);height:32px}
 .lset .lauto{width:56px;border-radius:22px;margin-left:-12px;font-size:12px}
 .lset .lauto[aria-pressed=true]{background:#fff;color:#000}
 .lhint{position:absolute;left:14px;right:70px;top:calc(48% + 40px);font-size:13px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.lrot{display:none;position:absolute;left:50%;top:58%;transform:translateX(-50%);max-width:80%;background:rgba(0,0,0,.7);border-radius:12px;padding:10px 14px;font-size:15px;font-weight:600;text-align:center}
+@media (orientation:landscape) and (pointer:coarse){.lrot{display:block}}
 .lstat{position:absolute;left:14px;top:48%;background:rgba(0,0,0,.5);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
 .lstat.rec::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px}
 .count{position:absolute;inset:0;display:grid;place-items:center;font:400 140px/1 Anton,Impact,sans-serif;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.5);pointer-events:none}
@@ -244,6 +246,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:32px}
     <button type="button" id="lbig" aria-label="Texte plus grand">A+</button>
   </div>
   <div class="lhint" id="lhint" hidden>Défilement à la main : fais glisser le texte avec ton doigt.</div>
+  <div class="lrot" role="note">Tiens l'écran à la verticale : TikTok est en vertical, filmé de côté les bords seraient coupés.</div>
   <div class="count" id="count" hidden></div>
   <div class="lctl">
     <button type="button" class="btn ghost" id="lredo">Refaire la prise</button>
