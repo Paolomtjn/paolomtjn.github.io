@@ -26,7 +26,7 @@
    COLOUR ground #0B0B0C, ink #F4F4F0, record red #FF3B30, panels #151517
    TYPE Anton (the charter, also the subtitles) + Inter for the interface
    LAYOUT one column at every width, stepper on top, main action fixed at the bottom */
-:root{color-scheme:dark;--bg:#0B0B0C;--panel:#151517;--panel2:#1E1E21;--line:#2C2C31;--ink:#F4F4F0;--mute:#A0A0A7;--red:#FF3B30;--ok:#3DD06A;--warn:#FFB340}
+:root{--sat:env(safe-area-inset-top,0px);color-scheme:dark;--bg:#0B0B0C;--panel:#151517;--panel2:#1E1E21;--line:#2C2C31;--ink:#F4F4F0;--mute:#A0A0A7;--red:#FF3B30;--ok:#3DD06A;--warn:#FFB340}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{background:var(--bg)}
@@ -34,8 +34,7 @@ body{color:var(--ink);font:16px/1.5 Inter,-apple-system,system-ui,sans-serif;ove
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .wrap{width:100%;max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:21}
-.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:rgba(11,11,12,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;padding-top:var(--sat);z-index:20;background:rgba(11,11,12,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;gap:14px;padding-block:10px}
 h1{font:400 30px/1 Anton,Impact,sans-serif;letter-spacing:.01em;margin:0;text-transform:uppercase;white-space:nowrap}
 h1 i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red);margin-left:6px;vertical-align:4px}
@@ -98,7 +97,7 @@ input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);bor
 .drv.bad{color:var(--warn)}
 .homeb{display:flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:999px;padding:8px 14px 8px 10px;font-size:15px;font-weight:700;white-space:nowrap}
 .homeb svg{display:block}
-.maj{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);z-index:30;border:0;background:var(--red);color:#fff;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:92vw}
+.maj{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 66px);z-index:30;border:0;background:var(--red);color:#fff;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:92vw}
 .steps button svg{display:block}
 .back{display:inline-block;margin:0 0 10px;font-weight:600;font-size:15px}
 .docs .open small .ok{color:var(--ok)}
@@ -832,7 +831,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'13' || 0;
+const APP_V = +'14' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
