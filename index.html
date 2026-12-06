@@ -97,6 +97,11 @@ input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);bor
 .drv{font-size:13px;color:var(--mute);margin:8px 0 0}
 .drv.bad{color:var(--warn)}
 .note.ok{color:var(--ok)}
+.relire .sc p{margin:0 0 12px;font-size:17px;line-height:1.5}
+.bulles{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
+.bulle{margin:0;padding:9px 12px;border-radius:14px;font-size:15px;line-height:1.4;max-width:88%}
+.bulle.moi{align-self:flex-end;background:var(--panel2);color:var(--ink)}
+.bulle.ia{align-self:flex-start;border:1px solid var(--line);color:var(--mute)}
 #robotBox summary.bad{color:var(--warn)}
 details.key a{color:var(--ink)}
 .plist{margin:12px 0 0;padding:0;list-style:none;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
@@ -300,7 +305,8 @@ const LOOKS = {
   cine: { label: 'Ciné', ops: [['soft-light', '#1F6E70', 0.26], ['overlay', '#FF9A4D', 0.06]], vig: 0.42, chip: 'linear-gradient(135deg,#e39a5c,#1f5c62 65%,#0c1f22)' },
   nb: { label: 'Noir & blanc', ops: [['saturation', '#808080', 1]], vig: 0.34, chip: 'linear-gradient(135deg,#eee,#333)' },
 };
-const CUTS = { aucune: null, douces: { pre: 0.2, post: 0.32, gap: 0.9 }, normales: { pre: 0.12, post: 0.22, gap: 0.55 }, serrees: { pre: 0.07, post: 0.14, gap: 0.32 } };
+const CUTS = { aucune: null, douces: { pre: 0.2, post: 0.32, gap: 0.9 }, normales: { pre: 0.12, post: 0.22, gap: 0.55 }, serrees: { pre: 0.03, post: 0.14, gap: 0.32 } };
+const VAD_V = 2; // v2: a shot starts right on the voice (no more ~0.1 s of blank before it)
 const FUNC = new Set("le la les l un une des du de d au aux et ou à a en dans sur pour par avec sans sous chez ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs que qu qui je j tu il elle on nous vous ils elles me m te t se s ne n y mais donc car si".split(' '));
 const OUT_MIMES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 const CAM_MIMES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
@@ -412,18 +418,24 @@ const SYS_VERTICAL = BASE_IA + `
 
 Tu écris le script d’un TikTok face caméra de Paolo : une vidéo verticale, qu’il lit sur son prompteur pendant qu’il filme. Tu reçois son « vide ton sac » : ses idées, et des infos collées en vrac (extraits d’articles, chiffres, citations). C’est de la matière en vrac : tu la réorganises et tu en fais un script parlé.
 
-RÈGLE N° 0 : SES CONSIGNES D’ABORD. Quand ses notes contiennent une consigne explicite (« --> commence par le match », « j’aimerais finir sur la question des supporters »), tu l’appliques à la lettre, même si elle va contre une autre règle de ce message. Elles sont rappelées en tête de ses notes. Deux exceptions : jamais de gros mots, et la durée ne bouge jamais (toujours 1 min 45, voir plus bas) : une consigne de durée ou de longueur ne s’applique pas.
+RÈGLE N° 0 : SES CONSIGNES D’ABORD. Quand ses notes contiennent une consigne explicite (« --> commence par le match », « j’aimerais finir sur la question des supporters »), tu l’appliques à la lettre, même si elle va contre une autre règle de ce message. Elles sont rappelées en tête de ses notes. Trois exceptions : jamais de gros mots ; la durée ne bouge jamais (toujours 1 min 45, voir plus bas) : une consigne de durée ou de longueur ne s’applique pas ; et le script ne se termine jamais par une question.
 
 L’ACTUALITÉ : ce que Paolo écrit lui-même (ce qu’il a vu, ses réactions, un score, des minutes de jeu) est plus récent que les articles qu’il colle. Si un article présente un match comme à venir alors que Paolo en parle comme joué, le match A EU LIEU : raconte-le au passé, et présente ce que dit l’article comme datant d’avant ce match.
 
-TON RÔLE, C’EST DE RÉORGANISER SON VRAC, PAS DE LE RÉSUMER NI DE FAIRE UN TRI. RÈGLE N° 1, LA PLUS IMPORTANTE DE TOUTES : TU N’ENLÈVES AUCUNE INFO. Une vidéo verticale est courte : le script garde ce qui raconte le mieux l’histoire, et son pense-bête (« infos ») garde TOUTES les infos de ses notes : chaque chiffre, statistique, date, score, montant, nom, citation, extrait d’article, anecdote, une par ligne, courte et exacte, avec la source entre parenthèses si elle est indiquée. Pas de limite : s’il y a 15 infos, il y a 15 lignes. Chaque idée ou avis de Paolo se retrouve dans le script.
+RÈGLE N° 1, LA PLUS IMPORTANTE DE TOUTES : AUCUNE INFO DE SES NOTES NE SE PERD. Son pense-bête (« infos ») garde TOUTES les infos de ses notes : chaque chiffre, statistique, date, score, montant, nom, citation, extrait d’article, anecdote, une par ligne, courte et exacte, avec la source entre parenthèses si elle est indiquée. Pas de limite : s’il y a 15 infos, il y a 15 lignes. Chaque idée ou avis de Paolo se retrouve dans le script. Le script, lui, n’est pas un résumé de ses notes : il raconte une histoire et il choisit ses faits.
+
+CHOISIR LES FAITS DU SCRIPT (sois rigoureux) :
+- Le script garde ce qui fait avancer l’histoire et ce qui compte pour le public : l’enjeu, ce qui change concrètement (pour les clubs, les joueurs, les supporters), les chiffres qui frappent, et son avis.
+- Va vite sur les coulisses et la procédure : qui était présent ou absent à une réunion, qui a voté quoi, l’ordre du jour, les étapes du calendrier, les personnes secondaires, les dates intermédiaires. Une phrase au maximum pour tout ça, ou rien : le détail reste dans son pense-bête.
+- Mieux vaut 3 ou 4 faits bien expliqués (pourquoi c’est important, ce que ça change) que 10 faits cités à la chaîne. Le temps gagné sert à aller au fond des faits importants.
+- Pour chaque phrase, demande-toi : si je l’enlève, l’histoire tient-elle toujours ? Si oui, elle va dans le pense-bête.
 
 LE FORMAT VERTICAL :
 - LA DURÉE EST TOUJOURS 1 MIN 45 À L’ORAL, NI PLUS NI MOINS, QUOI QU’IL ARRIVE : 270 à 290 mots en tout (accroche + corps + fin). Compte-les. Si ses notes sont maigres, tu développes ce qu’elles disent (son raisonnement, le contexte, son avis, des relances) sans rien inventer et sans te répéter. Si elles sont riches, le script garde le meilleur et tout le reste va dans le pense-bête.
 - « accroche » : une ou deux phrases, les 3 premières secondes, qui arrêtent le scroll : un constat, un fait, une question, avec de l’énergie, sans effet sensationnaliste. Jamais « Salut tout le monde », jamais de salutation.
 - « corps » : le développement. Une idée par phrase, rythme rapide, des relances pour garder l’attention jusqu’au bout. Des phrases courtes : elles défilent sur son prompteur et deviennent les sous-titres.
-- « fin » : courte et naturelle : son avis tranché, puis une question au public pour les commentaires.
-- Il parle face caméra : « je » pour son avis, « on » pour embarquer le public ; il peut dire « vous » pour la question de fin.
+- « fin » : courte : son avis tranché, et une dernière phrase qui reste en tête (une chute, ce qu’il faut retenir). LE SCRIPT NE SE TERMINE JAMAIS PAR UNE QUESTION : pas de « Et vous, vous en pensez quoi ? », aucun point d’interrogation dans la fin.
+- Il parle face caméra : « je » pour son avis, « on » pour embarquer le public.
 - Seulement ce qu’il dit : aucun texte à l’écran, aucune indication de plan, de geste ou de montage.
 
 C’EST DU PARLÉ :
@@ -436,7 +448,7 @@ C’EST DU PARLÉ :
 - TOUT EST EN FRANÇAIS, script et « infos » compris, quelle que soit la langue de ses notes : ce qui est dans une autre langue est TRADUIT fidèlement. Une citation traduite garde ses guillemets et finit par « (traduit de l’anglais) », « (traduit de l’espagnol) », etc.
 - Base-toi uniquement sur ses notes. Si un fait manque, mets [à vérifier : …].
 
-AVANT DE RÉPONDRE, relis ses consignes explicites et vérifie que chacune est appliquée. Reprends ses notes ligne par ligne et vérifie que chaque info est dans le pense-bête : s’il en manque une, ajoute-la. Puis relis ton script comme si tu le disais face caméra : aucune phrase recopiée de ses notes, aucun sigle, aucun nombre écrit en lettres, aucune phrase qui sonne écrite. Enfin, compte les mots de l’accroche, du corps et de la fin : entre 270 et 290 (1 min 45). Sinon, allonge ou raccourcis avant de répondre.
+AVANT DE RÉPONDRE, relis ses consignes explicites et vérifie que chacune est appliquée. Reprends ses notes ligne par ligne et vérifie que chaque info est dans le pense-bête : s’il en manque une, ajoute-la. Puis relis ton script comme si tu le disais face caméra : aucune phrase recopiée de ses notes, aucun sigle, aucun nombre écrit en lettres, aucune phrase qui sonne écrite, les coulisses en une phrase au plus, et aucune question dans la fin. Enfin, compte les mots de l’accroche, du corps et de la fin : entre 270 et 290 (1 min 45). Sinon, allonge ou raccourcis avant de répondre.
 
 Réponds UNIQUEMENT en JSON :
 {"titre":"titre de travail court","accroche":"…","corps":"…","fin":"…","infos":["…","…"]}`;
@@ -444,8 +456,9 @@ const DUREE = { cible: 280, min: 265, max: 295 }; // 1 min 45 à 160 mots par mi
 const SYS_DUREE = BASE_IA + `
 
 Tu ajustes la longueur du script d’un TikTok face caméra de Paolo (vidéo verticale, lue sur son prompteur). Il doit durer 1 min 45 à l’oral, quoi qu’il arrive : entre 270 et 290 mots en tout (accroche + corps + fin).
-- Trop court : allonge-le en développant ce qui est déjà là (son raisonnement, le contexte, son avis, une relance pour garder l’attention), avec les infos de son pense-bête. Tu n’inventes rien et tu ne te répètes pas.
-- Trop long : enlève les redites et les détails secondaires (ils restent dans son pense-bête). Garde l’accroche et la fin.
+- Trop court : va plus au fond des faits importants (pourquoi c’est important, ce que ça change, son raisonnement, son avis), avec les infos de son pense-bête. Pas de détails de coulisses en plus. Tu n’inventes rien et tu ne te répètes pas.
+- Trop long : enlève les redites et les détails secondaires, les coulisses d’abord (ils restent dans son pense-bête). Garde l’accroche et la fin.
+- La fin reste une affirmation : jamais de question à la fin.
 - Même ton, mêmes règles : du parlé, des phrases courtes, « je » pour son avis et « on » pour embarquer le public, les nombres en chiffres, tout en français, jamais de gros mots, aucun texte à l’écran ni indication de plan. Ses consignes restent appliquées, sauf sur la durée.
 Avant de répondre, compte les mots : entre 270 et 290.
 Réponds UNIQUEMENT en JSON : {"accroche":"…","corps":"…","fin":"…"}`;
@@ -479,7 +492,7 @@ function messageVrac(vrac) {
   const c = consignesDe(vrac);
   return [
     '(Repère pour toi, à ne jamais dire face caméra : nous sommes le ' + aujourdHui() + '.)',
-    c.length && 'SES CONSIGNES EXPLICITES, tirées de ses notes : elles passent avant toutes les autres règles (seules exceptions : jamais de gros mots, et la durée reste toujours 1 min 45). Applique-les à la lettre :\n' + c.map(x => '- ' + x).join('\n'),
+    c.length && 'SES CONSIGNES EXPLICITES, tirées de ses notes : elles passent avant toutes les autres règles (seules exceptions : jamais de gros mots, la durée reste toujours 1 min 45, et jamais de question à la fin). Applique-les à la lettre :\n' + c.map(x => '- ' + x).join('\n'),
     'Son « vide ton sac » (ses idées, et des infos collées en vrac : extraits d’articles, chiffres, citations) :\n<<<\n' + vrac + '\n>>>',
   ].filter(Boolean).join('\n\n');
 }
@@ -537,14 +550,63 @@ function oublis(vrac, tout) {
   return res;
 }
 const nwords = s => (String(s).match(/\S+/g) || []).length;
+// règle de Paolo : le script ne se termine jamais par une question
+const SYS_FIN = BASE_IA + `
+
+Tu réécris la fin du script d’un TikTok face caméra de Paolo. Sa règle : le script ne se termine JAMAIS par une question. La fin est une affirmation : son avis tranché, une chute, ou ce qu’il faut retenir. Aucun point d’interrogation, pas de « Et vous ? ».
+Même longueur que la fin reçue (à 5 mots près), même ton : du parlé, des phrases courtes, « je » pour son avis. Tu n’inventes rien.
+Réponds UNIQUEMENT en JSON : {"fin":"…"}`;
+const derniere = t => { const p = String(t || '').trim().split(/(?<=[.!?…»”)])\s+/); return p[p.length - 1] || ''; };
+const finEnQuestion = sc => String(sc.fin || '').trim() ? /\?/.test(sc.fin) : /\?/.test(derniere(sc.corps));
+async function finSansQuestion(sc, demander, etape) {
+  if (!finEnQuestion(sc)) return sc;
+  etape('fin');
+  const fin0 = String(sc.fin || '').trim() || derniere(sc.corps);
+  try {
+    const a = await demander(SYS_FIN, 'La fin à réécrire :\n' + fin0 + '\n\nLe script, pour le contexte :\n' + [sc.accroche, sc.corps].join('\n\n'), v => v && String(v.fin || '').trim().length > 5 && !/\?/.test(v.fin));
+    const fin = String(a.fin).trim();
+    if (String(sc.fin || '').trim()) return Object.assign({}, sc, { fin });
+    const c = String(sc.corps).trim();
+    return Object.assign({}, sc, { corps: c.slice(0, c.length - fin0.length).trim(), fin });
+  } catch (e) {
+    if (e && (e.code === 'key' || e.code === 'stop')) throw e;
+    // en dernier recours, les phrases en question s'en vont
+    const garde = String(sc.fin || '').split(/(?<=[.!?…»”)])\s+/).filter(x => x.trim() && !/\?/.test(x));
+    return garde.length ? Object.assign({}, sc, { fin: garde.join(' ') }) : sc;
+  }
+}
+// ce qu'il veut changer, une fois le script écrit (« enlève ça, va plus au fond sur ça »)
+const SYS_RETOUCHE = BASE_IA + `
+
+Tu modifies le script d’un TikTok face caméra de Paolo (vidéo verticale, lue sur son prompteur), comme il te le demande : enlever des passages, aller plus au fond d’un point, changer l’accroche, le ton, la fin…
+- Fais ce qu’il demande, à la lettre. Le reste du script ne bouge pas : garde les mêmes phrases.
+- Pour aller plus au fond d’un point, sers-toi de ses notes et de son pense-bête : pourquoi c’est important, ce que ça change. Tu n’inventes rien ; si un fait manque, mets [à vérifier : …].
+- Ce que tu enlèves du script reste dans son pense-bête : rien ne se perd.
+- Mêmes règles : du parlé, des phrases courtes, « je » pour son avis et « on » pour embarquer le public, les nombres en chiffres, tout en français, jamais de gros mots, aucun texte à l’écran ni indication de plan.
+- La durée reste 1 min 45 : 270 à 290 mots en tout. S’il enlève un passage, développe ce qu’il garde, en commençant par ce qu’il veut approfondir.
+- Le script ne se termine jamais par une question.
+Dans « fait », dis-lui en une phrase ce que tu as changé, en le tutoyant.
+Réponds UNIQUEMENT en JSON : {"accroche":"…","corps":"…","fin":"…","fait":"…"}`;
+function messageRetouche(rt, vrac) {
+  const inf = listeInfos(rt.infos);
+  return [
+    'Ce qu’il veut changer :\n<<<\n' + String(rt.demande || '').trim() + '\n>>>',
+    'Le script actuel (accroche, corps, fin, séparés par une ligne vide) :\n' + String(rt.texte || '').trim(),
+    inf.length && 'Son pense-bête :\n' + inf.map(x => '- ' + x).join('\n'),
+    String(vrac || '').trim() && 'Ses notes :\n<<<\n' + String(vrac).trim() + '\n>>>',
+  ].filter(Boolean).join('\n\n');
+}
 const listeInfos = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(y => String(y).replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
 /* the vrac becomes the script, the same way on the phone and on the GitHub robot.
    demander(systeme, message, valider) asks Gemini; etape(quoi, a, b) says where it is. */
-async function ecrireScript(vrac, demander, etape) {
-  etape('script');
-  const r = await demander(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40);
-  let infos = listeInfos(r.infos);
-  const sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac, demander, etape);
+async function ecrireScript(vrac, demander, etape, retouche) {
+  etape(retouche ? 'retouche' : 'script');
+  const r = retouche
+    ? await demander(SYS_RETOUCHE, messageRetouche(retouche, vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40)
+    : await demander(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40);
+  let infos = listeInfos(retouche ? retouche.infos : r.infos);
+  let sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac, demander, etape);
+  sc = await finSansQuestion(sc, demander, etape);
   const parts = [sc.accroche, sc.corps, sc.fin].filter(Boolean);
   const manque = oublis(vrac, parts.join('\n') + '\n' + infos.join('\n'));
   if (manque.length) {
@@ -555,7 +617,7 @@ async function ecrireScript(vrac, demander, etape) {
     } catch (e) { if (e && (e.code === 'key' || e.code === 'stop')) throw e; infos = infos.concat(manque); }
   }
   const texte = parts.join('\n\n');
-  return { titre: String(r.titre || '').trim().slice(0, 120), texte, infos, mots: nwords(texte) };
+  return { titre: retouche ? '' : String(r.titre || '').trim().slice(0, 120), texte, infos, mots: nwords(texte), fait: retouche ? String(r.fait || '').trim() : '' };
 }
 const SYS_RECASER = 'Tu aides Paolo à préparer un TikTok foot. Son pense-bête a oublié des infos de ses notes. Pour chaque phrase oubliée, écris l’info telle qu’elle ira dans son pense-bête : en français, quelle que soit la langue de la phrase (traduis), courte, exacte, avec TOUS les chiffres et TOUS les noms de la phrase, sans rien inventer. Une citation traduite garde ses guillemets et finit par « (traduit de l’anglais) », etc. Une idée ou un avis de Paolo reste à la première personne.\nRéponds UNIQUEMENT en JSON : {"infos":["…"]}, une ligne par phrase reçue.';
 /* ROBOT:fin */
@@ -581,15 +643,16 @@ const onChars = n => { PG.chars = n; };
    With the drive linked, the GitHub robot gets the same job and writes on GitHub's side, even while Studio is
    paused. The first one done wins: the phone cancels the robot's job, or takes the robot's script on return. */
 const stopErr = () => Object.assign(new Error('arrêté'), { code: 'stop' });
-async function faireScript(job, local) {
+async function faireScript(job, local, retouche) {
   if (V.busy) return;
   const resume = !!(job && typeof job.vrac === 'string');
   const vrac = resume ? job.vrac : S.vrac.trim();
-  if (vrac.length < 20) { vracMsg('Mets d\'abord tes idées et tes infos dans le vrac.', true); return; }
+  const rt = resume ? job.retouche || null : retouche || null;
+  if (!rt && vrac.length < 20) { vracMsg('Mets d\'abord tes idées et tes infos dans le vrac.', true); return; }
   if (!gemKey()) { store.set('vracJob', null); vracMsg('Il faut ta clé Gemini (gratuite) : colle-la juste en dessous.', true); const d = $('#keyBox'); if (d) { d.open = true; $('#gemKey').focus(); } return; }
   if (resume && job.robot && !local) return robotAttente(job);
   if (!resume) { const old = store.get('vracJob', null); if (old && old.robot) robotAnnule(old); }
-  job = resume ? Object.assign(job, { id: job.id || newId(), tries: (job.tries || 0) + 1 }) : { id: newId(), doc: S.docId, vrac, t: Date.now(), tries: 0 };
+  job = resume ? Object.assign(job, { id: job.id || newId(), tries: (job.tries || 0) + 1 }) : { id: newId(), doc: S.docId, vrac, t: Date.now(), tries: 0, retouche: rt || undefined };
   store.set('vracJob', job);
   V.busy = true; V.job = job.id; V.away = !!document.hidden; V.waitResume = false; V.err = false; PG.pct = 0;
   V.robot = resume ? '' : robotOn() ? 'envoi' : '';
@@ -603,11 +666,13 @@ async function faireScript(job, local) {
   };
   const etape = (k, a, b) => {
     if (k === 'script') { V.phase = resume ? 'Je reprends l\'écriture du script' : 'J\'écris le script avec ton vrac'; progStep(2, 72, 1900 + Math.min(2500, vrac.length * 0.45)); }
+    else if (k === 'retouche') { V.phase = 'Je change le script comme tu me l\'as dit'; progStep(2, 72, 1900); }
+    else if (k === 'fin') { V.phase = 'Je refais la fin, sans question'; progStep(Math.max(PG.pct, 86), 92, 300); }
     else if (k === 'duree') { V.phase = 'J\'ajuste la durée à 1 min 45 (' + b + ' mots, il en faut 270 à 290)'; progStep(72 + a * 7, 79 + a * 7, 1800); }
     else if (k === 'recaser') { V.phase = 'Je range dans ton pense-bête ' + a + ' info' + (a > 1 ? 's' : '') + ' oubliée' + (a > 1 ? 's' : ''); progStep(86, 97, a * 160); }
   };
   try {
-    const r = await ecrireScript(vrac, demander, etape);
+    const r = await ecrireScript(vrac, demander, etape, rt);
     clearInterval(tick);
     if (V.job !== job.id) return; // the robot's script came first
     robotAnnule(job);
@@ -643,12 +708,15 @@ function poserScript(job, r, par) {
   store.set('vracJob', null); V.job = null; V.busy = false; V.err = false; PG.pct = 100;
   const titre = String(r.titre || '').trim().slice(0, 120), texte = String(r.texte || '').trim(), infos = listeInfos(r.infos);
   const qui = par === 'robot' ? ' par le robot GitHub' : '';
+  if (job.retouche) chatAdd(job.doc, 'ia', String(r.fait || '').trim() || 'C\'est fait : relis le script.');
+  else chatReset(job.doc);
   const target = job.doc && job.doc !== S.docId ? S.docs.find(d => d.id === job.doc && !d.gone) : null;
   if (target) {
     target.texte = texte; target.script = partsOf(texte); target.infos = infos;
     if (!String(target.titre || '').trim() && titre) target.titre = titre;
     target.maj = nowIso(); target.par = 'téléphone'; saveDocs(); syncSoon();
-    V.msg = 'Script écrit' + qui + ' dans « ' + docTitle(target) + ' » : ouvre-le dans Mes TikToks.';
+    V.msg = (job.retouche ? 'Script changé' : 'Script écrit') + qui + ' dans « ' + docTitle(target) + ' » : ouvre-le dans Mes TikToks.';
+    store.set('relire', target.id);
     render(); return;
   }
   if (S.script.trim() && S.script !== SAMPLE) { S.scriptPrev = S.script; store.set('scriptPrev', S.scriptPrev); }
@@ -656,9 +724,11 @@ function poserScript(job, r, par) {
   S.infos = infos; store.set('infos', infos);
   const cd = curDoc(); if (cd && !String(cd.titre || '').trim() && titre) { cd.titre = titre; cd.maj = nowIso(); saveDocs(); syncSoon(); }
   S.plan = null;
-  V.msg = par === 'robot' ? 'Script écrit par le robot GitHub pendant que tu étais ailleurs : relis-le, puis filme.' : 'Script écrit : relis-le, change ce que tu veux, puis filme.';
+  V.msg = job.retouche ? (par === 'robot' ? 'Script changé par le robot GitHub pendant que tu étais ailleurs.' : 'Script changé : relis-le.')
+    : par === 'robot' ? 'Script écrit par le robot GitHub pendant que tu étais ailleurs : relis-le, puis filme.' : 'Script écrit : relis-le, change ce que tu veux, puis filme.';
+  store.set('relire', S.docId || 'x');
   render();
-  if (S.step === 'texte' && !document.hidden) { const box = $('#script'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (S.step === 'texte' && !document.hidden) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* the GitHub robot (.github/workflows/robot.yml on the drive branch): the phone drops the job in demandes/<id>.json,
@@ -670,8 +740,8 @@ async function robotEnvoie(job) {
   try {
     const cd = S.docs.find(d => d.id === job.doc);
     const r = await gh('/contents/demandes/' + job.id + '.json', { method: 'PUT', body: {
-      message: 'robot: écris le script « ' + (cd ? docTitle(cd) : 'Nouveau TikTok') + ' »',
-      content: b64e(JSON.stringify({ id: job.id, doc: job.doc, vrac: job.vrac, t: job.t }, null, 1) + '\n'), branch: GH_BRANCH } });
+      message: 'robot: ' + (job.retouche ? 'change' : 'écris') + ' le script « ' + (cd ? docTitle(cd) : 'Nouveau TikTok') + ' »',
+      content: b64e(JSON.stringify({ id: job.id, doc: job.doc, vrac: job.vrac, t: job.t, retouche: job.retouche || undefined }, null, 1) + '\n'), branch: GH_BRANCH } });
     job.robot = r.content.sha;
     const cur = store.get('vracJob', null);
     if (!cur || cur.id !== job.id) { robotAnnule(job); return; } // already written here
@@ -766,6 +836,35 @@ setTimeout(() => {
   faireScript(j);
 }, 700);
 function vracMsg(m, err) { V.msg = m; V.err = !!err; vracUI(); }
+/* the little chat under the script: what he asked, what was changed (kept per TikTok, on this phone) */
+const chatGet = id => (store.get('chat', {})[id || 'x'] || []);
+function chatAdd(id, qui, t) { const c = store.get('chat', {}), k = id || 'x'; c[k] = (c[k] || []).concat([{ qui, t: String(t).slice(0, 600) }]).slice(-20); store.set('chat', c); }
+function chatReset(id) { const c = store.get('chat', {}); delete c[id || 'x']; store.set('chat', c); }
+const relire = () => !!S.script.trim() && S.script !== SAMPLE && store.get('relire', null) === (S.docId || 'x');
+function relireHTML() {
+  const paras = S.script.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean), n = nwords(S.script);
+  const chat = chatGet(S.docId);
+  return '<section class="card relire"><div class="row between"><div class="lbl">Ton script</div><button type="button" class="link" id="editMain">← Retour au texte</button></div>'
+    + '<div class="sc">' + paras.map(x => '<p>' + esc(x) + '</p>').join('') + '</div>'
+    + '<p class="small">' + n + ' mots · environ ' + fmt(Math.round(n / 160 * 60)) + '</p></section>'
+    + '<section class="card"><label class="lbl" for="ask">Qu\'est-ce que tu as envie de changer ?</label>'
+    + (chat.length ? '<div class="bulles">' + chat.map(m => '<p class="bulle ' + (m.qui === 'moi' ? 'moi' : 'ia') + '">' + esc(m.t) + '</p>').join('') + '</div>' : '')
+    + '<textarea id="ask" rows="3" placeholder="Enlève le passage sur…, va plus au fond sur…, change l\'accroche… (tu peux dicter avec le micro du clavier)"></textarea>'
+    + '<button type="button" class="btn ghost wide" id="mkRetouche" style="margin-top:10px">Changer le script</button>'
+    + '<div class="vbar" id="vbar" hidden><i></i></div>'
+    + '<p class="vst" id="vst" role="status"></p>'
+    + '<p class="note" id="vaway" hidden></p>'
+    + '<p class="note">Rien à changer ? Touche « C\'est bon, je filme » en bas. Ce que tu enlèves reste dans ton pense-bête.</p></section>';
+}
+function faireRetouche() {
+  if (V.busy) return;
+  const a = $('#ask'), dem = a ? a.value.trim() : '';
+  if (dem.length < 3) { vracMsg('Dis-moi ce que tu veux changer : enlever un passage, aller plus au fond d\'un point…', true); return; }
+  chatAdd(S.docId, 'moi', dem);
+  if (a) a.value = '';
+  const b = $('.bulles'); if (b) b.insertAdjacentHTML('beforeend', '<p class="bulle moi">' + esc(dem) + '</p>');
+  faireScript(null, false, { texte: S.script, infos: S.infos, demande: dem });
+}
 function vracUI() {
   const pc = Math.round(PG.pct);
   const st = $('#vst'); if (st) { st.textContent = V.busy ? V.phase + '… ' + pc + ' %' : V.msg; st.classList.toggle('err', !V.busy && V.err); }
@@ -777,6 +876,7 @@ function vracUI() {
       : V.robot === 'envoi' ? 'J\'envoie ton vrac au robot GitHub : attends le ✓ pour quitter Studio.'
         : 'Tu peux passer sur une autre app : si iOS met l\'écriture en pause, elle reprend toute seule quand tu reviens sur Studio.';
   }
+  const b2 = $('#mkRetouche'); if (b2) { b2.disabled = V.busy; b2.textContent = V.busy ? 'Écriture… ' + pc + ' %' : 'Changer le script'; }
   const b = $('#mkScript'); if (b) { b.disabled = V.busy; b.textContent = V.busy ? 'Écriture… ' + pc + ' %' : (S.script.trim() && S.script !== SAMPLE ? 'Refaire le script avec le vrac' : 'Faire le script avec le vrac'); }
 }
 function vracHTML() {
@@ -1155,7 +1255,8 @@ function vad(a) {
     if (sp && on < 0) on = i;
     if (!sp && on >= 0) { segs.push([on, i]); on = -1; }
   }
-  segs = segs.map(([s, e]) => { while (s > 0 && db[s - 1] > soft) s--; while (e < n && db[e] > soft) e++; return [s, e]; });
+  // the end follows the voice as it fades; the start only 40 ms back (before that it is breath or room noise, seen as blank)
+  segs = segs.map(([s, e]) => { const s0 = s; while (s > 0 && db[s - 1] > soft && s0 - s < 2) s--; while (e < n && db[e] > soft) e++; return [s, e]; });
   const merged = [];
   for (const g of segs) { const l = merged[merged.length - 1]; if (l && g[0] - l[1] <= 9) l[1] = Math.max(l[1], g[1]); else merged.push(g.slice()); }
   return merged.filter(([s, e]) => e - s >= 4).map(([s, e]) => ({ s: s * 0.02, e: Math.min(a.dur, e * 0.02) }));
@@ -1520,7 +1621,7 @@ function alignToWords(text, ref) {
 /* the sound of a take, cut to the speech; done before the model is loaded so the big buffers are freed by then */
 async function asrPrepare(tk) {
   const a = await decodeMono(tk.blob);
-  if (!tk.an || !tk.an.ok) { tk.an = { dur: a.dur, segs: vad(a), ok: true }; tk.dur = a.dur; }
+  if (!tk.an || !tk.an.ok || tk.an.v !== VAD_V) { tk.an = { dur: a.dur, segs: vad(a), ok: true, v: VAD_V }; tk.dur = a.dur; }
   return asrWindows(a.data, tk.an.segs);
 }
 const asrPending = t => (!t.asr || (ASR_MODELS[t.asr.m] || { rank: -1 }).rank < ASR_MODELS[asrKey()].rank) && !t.asrFail && asrActive();
@@ -1846,8 +1947,9 @@ function matchAt(words, trigger) {
   return null;
 }
 function scheduleAssets(words, total) {
-  if (!S.photosOn || S.havePhotos !== true) return [];
-  const list = S.assets.filter(a => a.ok);
+  if (!S.photosOn || S.havePhotos == null) return [];
+  // « Oui » : ses photos ; « Non » : celles que l'app a trouvées
+  const list = S.assets.filter(a => a.ok && !!a.auto === (S.havePhotos === false));
   if (!list.length || total < 1) return [];
   const D = total < 20 ? 5 : 6, res = [];
   const free = (s, e) => res.every(r => e + 3 <= r.s || s >= r.e + 3);
@@ -1991,14 +2093,14 @@ async function analyse(onProg) {
   for (let i = 0; i < S.takes.length; i++) {
     const tk = S.takes[i];
     const lite = store.get('anaLite', false);
-    if (tk.an && (tk.an.ok || lite)) continue;
+    if (tk.an && ((tk.an.ok && tk.an.v === VAD_V) || lite)) continue;
     onProg('Analyse du son, prise ' + (i + 1) + ' sur ' + S.takes.length + '…');
     try {
       if (lite) throw new Error('lite');
       phase('analyse');
       const a = await decodeMono(tk.blob);
       phase(null);
-      tk.an = { dur: a.dur, segs: vad(a), ok: true };
+      tk.an = { dur: a.dur, segs: vad(a), ok: true, v: VAD_V };
       tk.dur = a.dur;
     } catch (e) {
       phase(null);
@@ -2306,12 +2408,23 @@ function render() {
 
 /* ---------- step 1: text ---------- */
 function viewTexte(v) {
+  if (relire()) {
+    v.innerHTML = relireHTML() + infosHTML();
+    $('#mkRetouche').onclick = faireRetouche;
+    $('#editMain').onclick = () => { store.set('relire', null); render(); };
+    const u0 = $('#undoScript');
+    if (u0) u0.onclick = () => { const cur = S.script; S.script = S.scriptPrev || ''; S.scriptPrev = cur; store.set('script', S.script); store.set('scriptPrev', cur); S.plan = null; render(); };
+    vracUI();
+    setBar('C\'est bon, je filme', () => { store.set('relire', null); go('filmer'); });
+    return;
+  }
   const ps = passages();
   const secs = Math.round(nwords(S.script) / 160 * 60);
   v.innerHTML = driveHTML() + vracHTML() + '<section class="card">'
     + '<label class="lbl" for="script">Ton texte</label>'
     + '<textarea id="script" rows="8" placeholder="Écris ou colle ton texte. Laisse vide pour improviser.">' + esc(S.script) + '</textarea>'
     + '<div class="row between"><span class="small" id="wc">' + nwords(S.script) + ' mots · environ ' + fmt(secs) + '</span><button type="button" class="link" id="clear">Effacer</button></div>'
+    + '<button type="button" class="btn ghost wide" id="toChat" style="margin-top:8px"' + (S.script.trim() && S.script !== SAMPLE ? '' : ' hidden') + '>Demander un changement à l\'IA</button>'
     + '<p class="note" id="sampleNote"' + (S.script === SAMPLE ? '' : ' hidden') + '>Texte d\'exemple : remplace-le par le tien, ou fais-le avec ton vrac.</p>'
     + '</section>' + infosHTML()
     + '<section class="card"><div class="lbl">Comment tu filmes</div>'
@@ -2324,10 +2437,12 @@ function viewTexte(v) {
     S.script = ta.value; store.set('script', S.script); S.plan = null;
     $('#wc').textContent = nwords(S.script) + ' mots · environ ' + fmt(Math.round(nwords(S.script) / 160 * 60));
     $('#sampleNote').hidden = S.script !== SAMPLE;
+    $('#toChat').hidden = !S.script.trim() || S.script === SAMPLE;
     $('#plist').innerHTML = passages().map((p, i) => '<li><span class="n">' + (i + 1) + '</span><span>' + esc(p) + '</span></li>').join('');
     setBar(nwords(S.script) ? 'Filmer' : 'Filmer sans texte', () => go('filmer'));
   });
   $('#clear').onclick = () => { S.script = ''; store.set('script', ''); render(); $('#script').focus(); };
+  $('#toChat').onclick = () => { store.set('relire', S.docId || 'x'); render(); scrollTo(0, 0); };
   bindVrac(); bindDrive();
   const u = $('#undoScript');
   if (u) u.onclick = () => { const cur = S.script; S.script = S.scriptPrev || ''; S.scriptPrev = cur; store.set('script', S.script); store.set('scriptPrev', cur); S.plan = null; render(); };
@@ -2611,16 +2726,30 @@ function photosHTML() {
   if (!S.photosOn) return h;
   h += '<div class="sub">Tu as déjà des photos (ou vidéos) à mettre ?</div><div class="chips">'
     + chip('have', 'non', 'Non', S.havePhotos === false ? 'non' : '') + chip('have', 'oui', 'Oui', S.havePhotos === true ? 'oui' : '') + '</div>';
-  if (S.havePhotos === false) h += '<p class="note warn">Ici, l\'app ne peut pas chercher de photos libres de droit : la page n\'a pas accès aux banques d\'images. Ajoute les tiennes, ou décoche « Ajouter des photos ».</p>';
+  if (S.havePhotos === false) {
+    const au = autos();
+    h += '<p class="note">L\'app cherche les photos pour toi : elle repère les personnes et les lieux dont tu parles, les identifie sur Wikidata, prend leur photo sur Wikimedia Commons (photos libres) et vérifie à l\'œil que c\'est la bonne.</p>'
+      + phStatusHTML()
+      + '<button type="button" class="btn ghost wide" id="phGo"' + (PH.busy ? ' disabled' : '') + '>' + (PH.busy ? 'Recherche…' : au.length ? 'Chercher d\'autres photos' : 'Chercher les photos') + '</button>';
+    if (au.length) h += '<ul class="assets">' + au.map(assetLi).join('') + '</ul>'
+      + '<p class="note">Chaque photo apparaît quand tu dis les mots indiqués. Les crédits sont à mettre dans ta description TikTok (la licence des photos le demande) :</p>'
+      + '<div class="desc" id="credOut">' + esc(creditsTexte(au)) + '</div><button type="button" class="link" id="copyCred">Copier les crédits</button>';
+  }
   if (S.havePhotos === true) {
     h += '<label class="drop">+ Choisir des photos ou des vidéos<input type="file" accept="image/*,video/*" multiple class="vh" id="assetIn"></label>'
-      + '<ul class="assets">' + S.assets.map(a => '<li data-aid="' + a.id + '"><img class="thumb" alt="" src="' + (a.thumb || BLANK) + '">'
-        + '<div class="a-f"><input type="text" class="trig" placeholder="Montrer quand je dis…" value="' + esc(a.trigger) + '" aria-label="Mot déclencheur">'
-        + '<div class="chips mini">' + chip('lay:' + a.id, 'plein', 'Plein écran', a.layout) + chip('lay:' + a.id, 'carte', 'Carte', a.layout) + '</div></div>'
-        + '<button type="button" class="icon" data-adel aria-label="Retirer">✕</button></li>').join('') + '</ul>'
+      + '<ul class="assets">' + S.assets.filter(a => !a.auto).map(assetLi).join('') + '</ul>'
       + '<p class="note">Chaque photo reste 5 à 8 s avec un léger zoom, au moment où tu dis le mot indiqué. Sans mot, elle est placée là où il y a de la place.</p>';
   }
   return h;
+}
+function assetLi(a) {
+  const autre = a.auto && a.item && a.item.i + 1 < a.item.choix.length;
+  return '<li data-aid="' + a.id + '"><img class="thumb" alt="" src="' + (a.thumb || BLANK) + '">'
+    + '<div class="a-f">' + (a.auto ? '<b>' + esc(a.sujet) + '</b>' : '')
+    + '<input type="text" class="trig" placeholder="Montrer quand je dis…" value="' + esc(a.trigger) + '" aria-label="Mot déclencheur">'
+    + '<div class="chips mini">' + chip('lay:' + a.id, 'plein', 'Plein écran', a.layout) + chip('lay:' + a.id, 'carte', 'Carte', a.layout) + '</div>'
+    + (a.auto ? '<span class="small mute">' + esc(creditDe(a)) + '</span>' + (autre ? '<button type="button" class="link" data-alt>Une autre photo</button>' : '') : '')
+    + '</div><button type="button" class="icon" data-adel aria-label="Retirer">✕</button></li>';
 }
 function bindPhotos() {
   const box = $('#photos'); if (!box) return;
@@ -2636,10 +2765,20 @@ function bindPhotos() {
     const a = S.assets.find(x => x.id === li.dataset.aid);
     li.querySelector('.trig').addEventListener('input', e => { a.trigger = e.target.value; });
     li.querySelector('[data-adel]').onclick = () => { S.assets = S.assets.filter(x => x !== a); if (a.el && a.el.remove) a.el.remove(); box.innerHTML = photosHTML(); bindPhotos(); };
+    const alt = li.querySelector('[data-alt]');
+    if (alt) alt.onclick = () => autrePhoto(a, alt);
   });
+  const go2 = $('#phGo');
+  if (go2) go2.onclick = () => chercherPhotos(autos().length > 0);
+  const cc = $('#copyCred');
+  if (cc) cc.onclick = () => copier($('#credOut'), 'Crédits copiés');
 }
-async function addAsset(f) {
-  const a = { id: uid(), kind: f.type.startsWith('video') ? 'video' : 'image', trigger: '', layout: 'plein', ok: false, thumb: '' };
+async function copier(el, ok) {
+  try { await navigator.clipboard.writeText(el.textContent); toast(ok); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Sélectionné : copie-le'); }
+}
+async function addAsset(f, extra) {
+  const a = Object.assign({ id: uid(), kind: f.type.startsWith('video') ? 'video' : 'image', trigger: '', layout: 'plein', ok: false, thumb: '' }, extra || {});
   try {
     if (a.kind === 'image') {
       const src = URL.createObjectURL(f), img = new Image();
@@ -2661,8 +2800,203 @@ async function addAsset(f) {
       const url = URL.createObjectURL(f), r = await probe(url), el = mkVid(true);
       el.loop = true; el.src = url; a.el = el; a.thumb = r.thumb; a.ok = true;
     }
-  } catch (e) { toast('Impossible de lire ce fichier'); return; }
+  } catch (e) { if (!a.auto) toast('Impossible de lire ce fichier'); return null; }
   S.assets.push(a);
+  return a;
+}
+
+/* ---------- the app finds the photos itself ----------
+   Gemini picks who or what to show in what he says; Wikidata says exactly who it is (homonyms are ruled out);
+   the photo comes from Wikimedia Commons (free licences, credits for the description); Gemini looks at the
+   candidates and keeps only those that clearly show that subject. Nothing to install, no account. */
+const WM = { wd: 'https://www.wikidata.org/w/api.php', cm: 'https://commons.wikimedia.org/w/api.php' };
+const PH = { busy: false, msg: '', pct: 0, err: '', job: null };
+const SYS_PHOTOS = BASE_IA + `
+
+Tu choisis les photos d’un TikTok face caméra de Paolo (sport, surtout du foot). On te donne ce qu’il dit dans la vidéo. Une photo apparaît quelques secondes au moment où il prononce certains mots.
+Choisis 2 à 5 moments où une photo aide vraiment à comprendre ou à reconnaître de qui ou de quoi il parle. Seulement des sujets PRÉCIS, identifiables sans erreur : une personne nommée (joueur, entraîneur, président, dirigeant, journaliste), un stade, un bâtiment, un lieu, un trophée. Jamais une idée (« l’argent », « la pression »), un match précis, un logo, un graphique ou une capture d’écran.
+Pour chaque moment :
+- « dit » : 1 à 4 mots EXACTS de son texte, recopiés tels quels, là où la photo doit apparaître (en général le nom du sujet, la première fois qu’il le cite).
+- « sujet » : le nom complet et exact (« Ousmane Dembélé », « Parc des Princes »).
+- « precision » : ce qui l’identifie sans confusion possible (« footballeur français, attaquant du PSG »). Seulement ce que dit le texte ou ce qui est certain.
+- « contexte » : ce que la photo doit montrer d’après le texte (« avec le maillot du PSG », « le stade vu de l’intérieur »), ou "".
+Un sujet n’apparaît qu’une fois. Espace les moments : jamais deux photos dans la même phrase. S’il ne parle d’aucun sujet précis, réponds une liste vide.
+Réponds UNIQUEMENT en JSON : {"photos":[{"dit":"…","sujet":"…","precision":"…","contexte":"…"}]}`;
+const SYS_SUJETS = BASE_IA + `
+
+Tu identifies des sujets sur Wikidata pour choisir leurs photos. Pour chaque sujet, on te donne ce qui l’identifie et des éléments Wikidata candidats (identifiant, nom, description). Choisis l’élément qui est EXACTEMENT ce sujet : la même personne, le même lieu. Attention aux homonymes : un autre sportif du même nom, un père et son fils, un club et son stade, une ville et son club. En cas de doute, réponds "aucun".
+Réponds UNIQUEMENT en JSON : {"choix":["Q…","aucun"]}, un choix par sujet, dans l’ordre des sujets.`;
+const SYS_VOIR = BASE_IA + `
+
+Tu vérifies des photos pour un TikTok de Paolo. On te donne un sujet, ce qui l’identifie, le moment de la vidéo, et des photos numérotées avec leur légende sur Wikimedia Commons.
+Garde seulement les photos qui montrent CLAIREMENT ce sujet précis. Pour une personne : c’est bien elle d’après la légende ET l’image, son visage se voit bien, elle est seule ou au premier plan. Écarte : une autre personne, un groupe où on ne la distingue pas, une photo floue, sombre ou minuscule, un document, une affiche, un texte, un logo, un montage, une signature.
+Classe celles que tu gardes, la meilleure d’abord : nette, cadrée serrée, récente, et qui colle au moment (le bon maillot ou le bon club si le texte le dit).
+Réponds UNIQUEMENT en JSON : {"ordre":[les numéros des photos gardées, la meilleure d’abord],"pourquoi":"une phrase"}. Si aucune ne convient : {"ordre":[],"pourquoi":"…"}.`;
+const autos = () => S.assets.filter(a => a.auto);
+const sansHtml = x => new DOMParser().parseFromString(String(x || ''), 'text/html').body.textContent.replace(/\s+/g, ' ').trim(); // inert: nothing runs, nothing loads
+const creditDe = a => 'Photo : ' + (a.credit.auteur || 'auteur inconnu') + ', ' + a.credit.licence + ', Wikimedia Commons';
+const creditsTexte = l => 'Photos (Wikimedia Commons) : ' + l.map(a => a.sujet + ', ' + (a.credit.auteur || 'auteur inconnu') + ', ' + a.credit.licence).join(' ; ');
+function hashTxt(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+async function wm(base, params) {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(base + '?' + new URLSearchParams(Object.assign({ format: 'json', origin: '*' }, params)), { signal: ctrl.signal });
+    if (!r.ok) throw new Error('Wikimedia ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function telecharge(url) {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 30000);
+  try { const r = await fetch(url, { signal: ctrl.signal }); if (!r.ok) throw new Error('image ' + r.status); return await r.blob(); }
+  finally { clearTimeout(t); }
+}
+const enDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+const PAS_PHOTO = /logo|signature|autograph|\bmap\b|carte|diagram|chart|graph|blason|coat.of.arms|crest|écusson|\bkit\b|jersey|icon|flag|drapeau|poster|affiche|ticket|billet|stamp|timbre/i;
+const LIBRE = l => /^(cc0|cc[ -]by|public domain|pd\b|attribution|gfdl|fal\b)/i.test(l) && !/\b(nc|nd)\b/i.test(l);
+const II = { prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiextmetadatafilter: 'Artist|LicenseShortName|ImageDescription|DateTimeOriginal', iiextmetadatalanguage: 'fr' };
+function infoImage(pg) {
+  const ii = pg && pg.imageinfo && pg.imageinfo[0]; if (!ii) return null;
+  const m = ii.extmetadata || {}, v = k => sansHtml(m[k] && m[k].value);
+  return { titre: pg.title, thumb: ii.thumburl || ii.url, url: ii.descriptionurl || '', w: +ii.width || 0, h: +ii.height || 0, mime: ii.mime || '',
+    auteur: v('Artist').slice(0, 120), licence: v('LicenseShortName'), desc: v('ImageDescription').slice(0, 200), date: v('DateTimeOriginal').slice(0, 20) };
+}
+const bonneImage = x => !!x && /^image\/(jpeg|png|webp)$/.test(x.mime) && x.w >= 500 && x.h >= 500 && x.w < x.h * 2.5 && x.h < x.w * 2.5 && !PAS_PHOTO.test(x.titre) && LIBRE(x.licence);
+async function imagesCommons(params, largeur) {
+  const j = await wm(WM.cm, Object.assign({ action: 'query', iiurlwidth: largeur || 500 }, II, params));
+  return Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(infoImage).filter(Boolean);
+}
+const fichiers = (titres, largeur) => imagesCommons({ titles: titres.map(t => /^(File|Fichier):/.test(t) ? t : 'File:' + t).join('|') }, largeur);
+// what he says (the takes once heard, else the script)
+function photoTexte() {
+  const t = S.takes.map(x => String(x.text || '').trim()).filter(Boolean).join(' ');
+  return (nwords(t) >= 15 ? t : S.script).trim();
+}
+const motsPos = t => (String(t).match(/[\p{L}\p{N}'’-]+/gu) || []).map((w, i) => ({ w, s: i }));
+const ditDans = (t, dit) => !!String(dit || '').trim() && matchAt(motsPos(t), dit) != null;
+const phraseAvec = (t, dit) => String(t).split(/(?<=[.!?…])\s+/).find(x => ditDans(x, dit)) || '';
+function phStatusHTML() {
+  return '<div class="asrst' + (PH.err && !PH.busy ? ' fail' : '') + '" id="phst" role="status"' + (PH.msg ? '' : ' hidden') + '><div class="row1">' + (PH.busy || PH.err ? '<i class="dot"></i>' : '') + '<span id="phmsg">' + esc(PH.msg) + '</span></div>'
+    + (PH.busy ? '<div class="pbar"><i style="width:' + Math.round(PH.pct) + '%"></i></div>' : '') + '</div>';
+}
+function phUI() {
+  const st = $('#phst'); if (st) st.outerHTML = phStatusHTML();
+  const g = $('#phGo'); if (g) { g.disabled = PH.busy; g.textContent = PH.busy ? 'Recherche…' : autos().length ? 'Chercher d\'autres photos' : 'Chercher les photos'; }
+}
+function phRefresh() { const box = $('#photos'); if (box) { box.innerHTML = photosHTML(); bindPhotos(); } }
+async function choisirPhotos(texte, say) {
+  // 1. who or what to show, and when
+  say('Je repère les personnes et les lieux dont tu parles…', 6);
+  const r = await gemini(SYS_PHOTOS, 'Ce qu’il dit dans la vidéo :\n<<<\n' + texte.slice(0, 6000) + '\n>>>', v => v && Array.isArray(v.photos));
+  const vus = new Set();
+  const sujets = r.photos.map(x => ({ dit: String((x && x.dit) || '').trim(), sujet: String((x && x.sujet) || '').trim(), precision: String((x && x.precision) || '').trim(), contexte: String((x && x.contexte) || '').trim() }))
+    .filter(x => x.sujet && !vus.has(x.sujet.toLowerCase()) && vus.add(x.sujet.toLowerCase()))
+    .map(x => { if (!ditDans(texte, x.dit)) { const nom = x.sujet.split(/\s+/).pop(); x.dit = ditDans(texte, nom) ? nom : ''; } return x; })
+    .filter(x => x.dit).slice(0, 5);
+  if (!sujets.length) return [];
+  // 2. exactly who: Wikidata
+  say('J\'identifie chacun sur Wikidata…', 16);
+  const cands = [];
+  for (const x of sujets) {
+    let l = (await wm(WM.wd, { action: 'wbsearchentities', search: x.sujet, language: 'fr', uselang: 'fr', type: 'item', limit: 7 })).search || [];
+    if (!l.length) l = (await wm(WM.wd, { action: 'wbsearchentities', search: x.sujet, language: 'en', uselang: 'fr', type: 'item', limit: 7 })).search || [];
+    cands.push(l.map(c => ({ id: String(c.id), nom: String(c.label || ''), desc: String(c.description || '') })));
+  }
+  let choix = sujets.map(() => 'aucun');
+  if (cands.some(c => c.length)) {
+    const v = await gemini(SYS_SUJETS, sujets.map((x, i) => 'Sujet ' + (i + 1) + ' : ' + x.sujet + (x.precision ? ' (' + x.precision + ')' : '') + '\nCandidats :\n'
+      + (cands[i].length ? cands[i].map(c => '- ' + c.id + ' : ' + c.nom + (c.desc ? ', ' + c.desc : '')).join('\n') : '(aucun)')).join('\n\n'), v => v && Array.isArray(v.choix));
+    choix = sujets.map((x, i) => { const q = String(v.choix[i] || ''); return cands[i].some(c => c.id === q) ? q : 'aucun'; });
+  }
+  const ids = choix.filter(q => q !== 'aucun');
+  const ent = ids.length ? ((await wm(WM.wd, { action: 'wbgetentities', ids: ids.join('|'), props: 'claims' })).entities || {}) : {};
+  const claim = (q, pr) => { try { return String(ent[q].claims[pr][0].mainsnak.datavalue.value || ''); } catch (e) { return ''; } };
+  // 3. its photos on Commons, looked at one by one
+  const items = []; let derniere = null;
+  for (const [i, x] of sujets.entries()) {
+    say('Je cherche et je vérifie la photo : ' + x.sujet, 24 + 46 * i / sujets.length);
+    try {
+      const q = choix[i];
+      let l = [];
+      if (q !== 'aucun') {
+        const p18 = claim(q, 'P18'), cat = claim(q, 'P373');
+        if (p18) l = l.concat(await fichiers([p18]));
+        if (cat) l = l.concat(await imagesCommons({ generator: 'categorymembers', gcmtitle: 'Category:' + cat, gcmtype: 'file', gcmlimit: 30, gcmsort: 'timestamp', gcmdir: 'desc' }));
+      }
+      if (!l.some(bonneImage)) l = l.concat(await imagesCommons({ generator: 'search', gsrsearch: x.sujet + ' filetype:bitmap', gsrnamespace: 6, gsrlimit: 12 }));
+      const deja = new Set();
+      l = l.filter(c => bonneImage(c) && !deja.has(c.titre) && deja.add(c.titre)).slice(0, 6);
+      const imgs = [];
+      for (const c of l) { try { imgs.push({ c, d: await enDataUrl(await telecharge(c.thumb)) }); } catch (e) { /* skip that one */ } }
+      if (!imgs.length) continue;
+      const msg = [{ type: 'text', text: 'Sujet : ' + x.sujet + (x.precision ? ' (' + x.precision + ')' : '') + (q !== 'aucun' ? ', élément Wikidata ' + q : '')
+        + '\nMoment de la vidéo : « ' + phraseAvec(texte, x.dit) + ' »' + (x.contexte ? '\nIdéalement : ' + x.contexte : '') + '\n\nLes photos :' }];
+      imgs.forEach((m, k) => {
+        msg.push({ type: 'text', text: 'Photo ' + (k + 1) + ' : ' + m.c.titre.replace(/^(File|Fichier):/, '') + (m.c.desc ? ' (' + m.c.desc + ')' : '') + (m.c.date ? ', ' + m.c.date : '') });
+        msg.push({ type: 'image_url', image_url: { url: m.d } });
+      });
+      const v = await gemini(SYS_VOIR, msg, v => v && Array.isArray(v.ordre));
+      const ordre = [...new Set(v.ordre.map(n => +n).filter(n => n >= 1 && n <= imgs.length))];
+      if (ordre.length) items.push({ dit: x.dit, sujet: x.sujet, q, choix: ordre.map(n => imgs[n - 1].c.titre), i: 0 });
+    } catch (e) {
+      if (e && (e.code === 'key' || e.code === 'nokey')) throw e;
+      derniere = e;
+    }
+  }
+  if (!items.length && derniere) throw derniere;
+  return items;
+}
+async function poserPhoto(it) {
+  const titre = it.choix[it.i]; if (!titre) return null;
+  const [c] = await fichiers([titre], 1280);
+  if (!c) return null;
+  return addAsset(await telecharge(c.thumb), { auto: true, sujet: it.sujet, trigger: it.dit, item: it, credit: { auteur: c.auteur, licence: c.licence, url: c.url } });
+}
+function chercherPhotos(force) {
+  if (PH.busy) return PH.job;
+  const say = (m, pct) => { PH.msg = m; if (pct != null) PH.pct = pct; phUI(); };
+  PH.busy = true; PH.err = ''; say('Je lis ce que tu dis…', 2);
+  PH.job = (async () => {
+    try {
+      if (!gemKey()) throw Object.assign(new Error('pas de clé'), { code: 'nokey' });
+      const texte = photoTexte();
+      if (nwords(texte) < 15) throw Object.assign(new Error('court'), { code: 'court' });
+      const k = hashTxt(texte);
+      let plan = store.get('photosAuto', null);
+      if (force || !plan || plan.k !== k || !Array.isArray(plan.items)) { plan = { k, items: await choisirPhotos(texte, say) }; store.set('photosAuto', plan); }
+      autos().forEach(a => { if (a.el && a.el.src && a.el.src.startsWith('blob:')) URL.revokeObjectURL(a.el.src); });
+      S.assets = S.assets.filter(a => !a.auto);
+      let n = 0;
+      for (const [i, it] of plan.items.entries()) {
+        say('Je prépare la photo : ' + it.sujet, 72 + 26 * i / plan.items.length);
+        if (await poserPhoto(it).catch(() => null)) n++;
+      }
+      PH.msg = n ? (n > 1 ? n + ' photos trouvées' : '1 photo trouvée') + ' : regarde-les, change les mots si besoin.' : 'Pas de photo sûre pour ce que tu dis : mieux vaut aucune photo qu\'une mauvaise. Tu peux ajouter les tiennes avec « Oui ».';
+    } catch (e) {
+      PH.err = e.code || 'x';
+      PH.msg = e.code === 'nokey' ? 'Il faut ta clé Gemini (étape Texte) : c\'est elle qui choisit et vérifie les photos.'
+        : e.code === 'court' ? 'Pas encore assez de texte : filme d\'abord, ou écris ton script.'
+        : e.code === 'key' ? 'Ta clé Gemini est refusée : vérifie-la dans l\'étape Texte.'
+        : e.code === 'quota' ? 'Gemini est saturé pour le moment : réessaie dans une minute.'
+        : e.code === 'net' || e instanceof TypeError || e.name === 'AbortError' ? 'Pas de connexion : réessaie quand tu as du réseau.'
+        : 'La recherche n\'a pas abouti (' + e.message + ') : réessaie.';
+    } finally { PH.busy = false; PH.pct = 100; phRefresh(); }
+  })();
+  return PH.job;
+}
+async function autrePhoto(a, btn) {
+  const it = a.item; if (!it || it.i + 1 >= it.choix.length || PH.busy) return;
+  btn.disabled = true; btn.textContent = 'Je charge l\'autre photo…';
+  it.i++;
+  const b = await poserPhoto(it).catch(() => null);
+  if (b) {
+    S.assets.pop();
+    Object.assign(b, { trigger: a.trigger });
+    S.assets[S.assets.indexOf(a)] = b;
+    if (a.el && a.el.src && a.el.src.startsWith('blob:')) URL.revokeObjectURL(a.el.src);
+    const plan = store.get('photosAuto', null);
+    if (plan && Array.isArray(plan.items)) { const x = plan.items.find(y => y.sujet === it.sujet); if (x) { x.i = it.i; store.set('photosAuto', plan); } }
+  } else toast('Cette photo ne se charge pas');
+  phRefresh();
 }
 
 /* ---------- step 4: video ---------- */
@@ -2676,6 +3010,7 @@ async function startMontage() {
   go('video');
   try {
     if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(capFont(60)), sleep(3000)]);
+    if (PH.busy && S.photosOn && S.havePhotos === false) { S.msg = 'Je finis de chercher les photos…'; const el0 = $('#amsg'); if (el0) el0.textContent = S.msg; await PH.job; }
     if (S.takes.some(asrPending)) {
       const el = $('#amsg'); if (el) el.textContent = asrMsg() || S.msg;
       const job = asrKick(); asrUI();
@@ -2761,11 +3096,14 @@ function resultHTML() {
     + '<video controls playsinline src="' + S.result.url + '"></video>'
     + '<button type="button" class="btn rec" id="save2">Enregistrer dans ma galerie</button>'
     + '<p class="note">iPhone : dans le menu qui s\'ouvre, touche « Enregistrer la vidéo ». Elle arrive dans Photos, tu la publies ensuite depuis TikTok. Android : elle arrive dans Téléchargements.</p>'
+    + (credits() ? '<div class="sub">Crédits des photos</div><div class="desc" id="credRes">' + esc(credits()) + '</div><button type="button" class="link" id="copyCredRes">Copier les crédits (pour ta description)</button>' : '')
     + '<div id="descBox" hidden><div class="sub">Description TikTok</div><button type="button" class="btn ghost wide" id="genDesc">Écrire la description avec Claude</button><div class="desc" id="descOut" hidden></div><button type="button" class="link" id="copyDesc" hidden>Copier la description</button></div>'
     + '</section>';
 }
+const credits = () => { const l = (S.plan && S.plan.assets || []).filter(a => a.credit); return l.length ? creditsTexte(l) : ''; };
 function bindResult() {
   $('#save2').onclick = saveVideo;
+  if ($('#copyCredRes')) $('#copyCredRes').onclick = () => copier($('#credRes'), 'Crédits copiés');
   SAMPLER.then(sample => {
     const box = $('#descBox'); if (!sample || !box) return;
     box.hidden = false;
@@ -2775,7 +3113,7 @@ function bindResult() {
       const text = S.takes.map(t => t.text).join(' ').slice(0, 3000) || S.script.slice(0, 3000);
       try {
         const r = await sample('Tu écris des descriptions TikTok en français. Voici le texte dit dans la vidéo :\n\n' + text + '\n\nÉcris une description courte (une ou deux phrases, ton naturel, qui donne envie de regarder et de commenter), puis une ligne avec 4 ou 5 hashtags pertinents. Réponds seulement avec la description et les hashtags, sans guillemets ni titre.', { modelTier: 'quick' });
-        S.result.desc = String(r.text || '').trim();
+        S.result.desc = String(r.text || '').trim() + (credits() ? '\n\n' + credits() : '');
         $('#descOut').hidden = false; $('#descOut').textContent = S.result.desc; $('#copyDesc').hidden = false;
         btn.textContent = 'Réécrire';
       } catch (e) { btn.textContent = e && e.code === 'not_granted' ? 'Claude n\'est pas autorisé ici' : 'Réessayer'; }
@@ -2842,7 +3180,7 @@ document.addEventListener('click', e => {
   if (!b) return;
   const g = b.dataset.g, val = b.dataset.v;
   if (g === 'split') { S.split = val; store.set('split', val); S.cur = 0; S.plan = null; render(); return; }
-  if (g === 'have') { S.havePhotos = val === 'oui'; $('#photos').innerHTML = photosHTML(); bindPhotos(); return; }
+  if (g === 'have') { S.havePhotos = val === 'oui'; $('#photos').innerHTML = photosHTML(); bindPhotos(); if (!S.havePhotos && !autos().length && !PH.busy) chercherPhotos(); return; }
   if (g.startsWith('lay:')) { const a = S.assets.find(x => x.id === g.slice(4)); if (a) a.layout = val; b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); return; }
   S.set[g] = val === 'true' ? true : val === 'false' ? false : val;
   saveSet();
@@ -2866,7 +3204,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad };
+if (location.hash === '#debug') window.__studio = { go, PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad, PH, chercherPhotos, scheduleAssets, makePlan };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

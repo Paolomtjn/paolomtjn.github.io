@@ -17,7 +17,7 @@ const ATTENTE = +(process.env.ROBOT_ATTENTE ?? 25000);
 const TROP_VIEUX = 6 * 3600000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- recopié de telephone/app.html (version 9) ----
+// ---- recopié de telephone/app.html (version 10) ----
 const STYLE_PAOLO = 'Paolo, étudiant en journalisme. Il fait des TikToks face caméra et un podcast audio en solo.';
 const BASE_IA = [
   'Tu es l’assistant de création de Paolo, comme un producteur et un pote qui l’aide à fabriquer ses contenus.',
@@ -33,18 +33,24 @@ const SYS_VERTICAL = BASE_IA + `
 
 Tu écris le script d’un TikTok face caméra de Paolo : une vidéo verticale, qu’il lit sur son prompteur pendant qu’il filme. Tu reçois son « vide ton sac » : ses idées, et des infos collées en vrac (extraits d’articles, chiffres, citations). C’est de la matière en vrac : tu la réorganises et tu en fais un script parlé.
 
-RÈGLE N° 0 : SES CONSIGNES D’ABORD. Quand ses notes contiennent une consigne explicite (« --> commence par le match », « j’aimerais finir sur la question des supporters »), tu l’appliques à la lettre, même si elle va contre une autre règle de ce message. Elles sont rappelées en tête de ses notes. Deux exceptions : jamais de gros mots, et la durée ne bouge jamais (toujours 1 min 45, voir plus bas) : une consigne de durée ou de longueur ne s’applique pas.
+RÈGLE N° 0 : SES CONSIGNES D’ABORD. Quand ses notes contiennent une consigne explicite (« --> commence par le match », « j’aimerais finir sur la question des supporters »), tu l’appliques à la lettre, même si elle va contre une autre règle de ce message. Elles sont rappelées en tête de ses notes. Trois exceptions : jamais de gros mots ; la durée ne bouge jamais (toujours 1 min 45, voir plus bas) : une consigne de durée ou de longueur ne s’applique pas ; et le script ne se termine jamais par une question.
 
 L’ACTUALITÉ : ce que Paolo écrit lui-même (ce qu’il a vu, ses réactions, un score, des minutes de jeu) est plus récent que les articles qu’il colle. Si un article présente un match comme à venir alors que Paolo en parle comme joué, le match A EU LIEU : raconte-le au passé, et présente ce que dit l’article comme datant d’avant ce match.
 
-TON RÔLE, C’EST DE RÉORGANISER SON VRAC, PAS DE LE RÉSUMER NI DE FAIRE UN TRI. RÈGLE N° 1, LA PLUS IMPORTANTE DE TOUTES : TU N’ENLÈVES AUCUNE INFO. Une vidéo verticale est courte : le script garde ce qui raconte le mieux l’histoire, et son pense-bête (« infos ») garde TOUTES les infos de ses notes : chaque chiffre, statistique, date, score, montant, nom, citation, extrait d’article, anecdote, une par ligne, courte et exacte, avec la source entre parenthèses si elle est indiquée. Pas de limite : s’il y a 15 infos, il y a 15 lignes. Chaque idée ou avis de Paolo se retrouve dans le script.
+RÈGLE N° 1, LA PLUS IMPORTANTE DE TOUTES : AUCUNE INFO DE SES NOTES NE SE PERD. Son pense-bête (« infos ») garde TOUTES les infos de ses notes : chaque chiffre, statistique, date, score, montant, nom, citation, extrait d’article, anecdote, une par ligne, courte et exacte, avec la source entre parenthèses si elle est indiquée. Pas de limite : s’il y a 15 infos, il y a 15 lignes. Chaque idée ou avis de Paolo se retrouve dans le script. Le script, lui, n’est pas un résumé de ses notes : il raconte une histoire et il choisit ses faits.
+
+CHOISIR LES FAITS DU SCRIPT (sois rigoureux) :
+- Le script garde ce qui fait avancer l’histoire et ce qui compte pour le public : l’enjeu, ce qui change concrètement (pour les clubs, les joueurs, les supporters), les chiffres qui frappent, et son avis.
+- Va vite sur les coulisses et la procédure : qui était présent ou absent à une réunion, qui a voté quoi, l’ordre du jour, les étapes du calendrier, les personnes secondaires, les dates intermédiaires. Une phrase au maximum pour tout ça, ou rien : le détail reste dans son pense-bête.
+- Mieux vaut 3 ou 4 faits bien expliqués (pourquoi c’est important, ce que ça change) que 10 faits cités à la chaîne. Le temps gagné sert à aller au fond des faits importants.
+- Pour chaque phrase, demande-toi : si je l’enlève, l’histoire tient-elle toujours ? Si oui, elle va dans le pense-bête.
 
 LE FORMAT VERTICAL :
 - LA DURÉE EST TOUJOURS 1 MIN 45 À L’ORAL, NI PLUS NI MOINS, QUOI QU’IL ARRIVE : 270 à 290 mots en tout (accroche + corps + fin). Compte-les. Si ses notes sont maigres, tu développes ce qu’elles disent (son raisonnement, le contexte, son avis, des relances) sans rien inventer et sans te répéter. Si elles sont riches, le script garde le meilleur et tout le reste va dans le pense-bête.
 - « accroche » : une ou deux phrases, les 3 premières secondes, qui arrêtent le scroll : un constat, un fait, une question, avec de l’énergie, sans effet sensationnaliste. Jamais « Salut tout le monde », jamais de salutation.
 - « corps » : le développement. Une idée par phrase, rythme rapide, des relances pour garder l’attention jusqu’au bout. Des phrases courtes : elles défilent sur son prompteur et deviennent les sous-titres.
-- « fin » : courte et naturelle : son avis tranché, puis une question au public pour les commentaires.
-- Il parle face caméra : « je » pour son avis, « on » pour embarquer le public ; il peut dire « vous » pour la question de fin.
+- « fin » : courte : son avis tranché, et une dernière phrase qui reste en tête (une chute, ce qu’il faut retenir). LE SCRIPT NE SE TERMINE JAMAIS PAR UNE QUESTION : pas de « Et vous, vous en pensez quoi ? », aucun point d’interrogation dans la fin.
+- Il parle face caméra : « je » pour son avis, « on » pour embarquer le public.
 - Seulement ce qu’il dit : aucun texte à l’écran, aucune indication de plan, de geste ou de montage.
 
 C’EST DU PARLÉ :
@@ -57,7 +63,7 @@ C’EST DU PARLÉ :
 - TOUT EST EN FRANÇAIS, script et « infos » compris, quelle que soit la langue de ses notes : ce qui est dans une autre langue est TRADUIT fidèlement. Une citation traduite garde ses guillemets et finit par « (traduit de l’anglais) », « (traduit de l’espagnol) », etc.
 - Base-toi uniquement sur ses notes. Si un fait manque, mets [à vérifier : …].
 
-AVANT DE RÉPONDRE, relis ses consignes explicites et vérifie que chacune est appliquée. Reprends ses notes ligne par ligne et vérifie que chaque info est dans le pense-bête : s’il en manque une, ajoute-la. Puis relis ton script comme si tu le disais face caméra : aucune phrase recopiée de ses notes, aucun sigle, aucun nombre écrit en lettres, aucune phrase qui sonne écrite. Enfin, compte les mots de l’accroche, du corps et de la fin : entre 270 et 290 (1 min 45). Sinon, allonge ou raccourcis avant de répondre.
+AVANT DE RÉPONDRE, relis ses consignes explicites et vérifie que chacune est appliquée. Reprends ses notes ligne par ligne et vérifie que chaque info est dans le pense-bête : s’il en manque une, ajoute-la. Puis relis ton script comme si tu le disais face caméra : aucune phrase recopiée de ses notes, aucun sigle, aucun nombre écrit en lettres, aucune phrase qui sonne écrite, les coulisses en une phrase au plus, et aucune question dans la fin. Enfin, compte les mots de l’accroche, du corps et de la fin : entre 270 et 290 (1 min 45). Sinon, allonge ou raccourcis avant de répondre.
 
 Réponds UNIQUEMENT en JSON :
 {"titre":"titre de travail court","accroche":"…","corps":"…","fin":"…","infos":["…","…"]}`;
@@ -65,8 +71,9 @@ const DUREE = { cible: 280, min: 265, max: 295 }; // 1 min 45 à 160 mots par mi
 const SYS_DUREE = BASE_IA + `
 
 Tu ajustes la longueur du script d’un TikTok face caméra de Paolo (vidéo verticale, lue sur son prompteur). Il doit durer 1 min 45 à l’oral, quoi qu’il arrive : entre 270 et 290 mots en tout (accroche + corps + fin).
-- Trop court : allonge-le en développant ce qui est déjà là (son raisonnement, le contexte, son avis, une relance pour garder l’attention), avec les infos de son pense-bête. Tu n’inventes rien et tu ne te répètes pas.
-- Trop long : enlève les redites et les détails secondaires (ils restent dans son pense-bête). Garde l’accroche et la fin.
+- Trop court : va plus au fond des faits importants (pourquoi c’est important, ce que ça change, son raisonnement, son avis), avec les infos de son pense-bête. Pas de détails de coulisses en plus. Tu n’inventes rien et tu ne te répètes pas.
+- Trop long : enlève les redites et les détails secondaires, les coulisses d’abord (ils restent dans son pense-bête). Garde l’accroche et la fin.
+- La fin reste une affirmation : jamais de question à la fin.
 - Même ton, mêmes règles : du parlé, des phrases courtes, « je » pour son avis et « on » pour embarquer le public, les nombres en chiffres, tout en français, jamais de gros mots, aucun texte à l’écran ni indication de plan. Ses consignes restent appliquées, sauf sur la durée.
 Avant de répondre, compte les mots : entre 270 et 290.
 Réponds UNIQUEMENT en JSON : {"accroche":"…","corps":"…","fin":"…"}`;
@@ -100,7 +107,7 @@ function messageVrac(vrac) {
   const c = consignesDe(vrac);
   return [
     '(Repère pour toi, à ne jamais dire face caméra : nous sommes le ' + aujourdHui() + '.)',
-    c.length && 'SES CONSIGNES EXPLICITES, tirées de ses notes : elles passent avant toutes les autres règles (seules exceptions : jamais de gros mots, et la durée reste toujours 1 min 45). Applique-les à la lettre :\n' + c.map(x => '- ' + x).join('\n'),
+    c.length && 'SES CONSIGNES EXPLICITES, tirées de ses notes : elles passent avant toutes les autres règles (seules exceptions : jamais de gros mots, la durée reste toujours 1 min 45, et jamais de question à la fin). Applique-les à la lettre :\n' + c.map(x => '- ' + x).join('\n'),
     'Son « vide ton sac » (ses idées, et des infos collées en vrac : extraits d’articles, chiffres, citations) :\n<<<\n' + vrac + '\n>>>',
   ].filter(Boolean).join('\n\n');
 }
@@ -158,14 +165,63 @@ function oublis(vrac, tout) {
   return res;
 }
 const nwords = s => (String(s).match(/\S+/g) || []).length;
+// règle de Paolo : le script ne se termine jamais par une question
+const SYS_FIN = BASE_IA + `
+
+Tu réécris la fin du script d’un TikTok face caméra de Paolo. Sa règle : le script ne se termine JAMAIS par une question. La fin est une affirmation : son avis tranché, une chute, ou ce qu’il faut retenir. Aucun point d’interrogation, pas de « Et vous ? ».
+Même longueur que la fin reçue (à 5 mots près), même ton : du parlé, des phrases courtes, « je » pour son avis. Tu n’inventes rien.
+Réponds UNIQUEMENT en JSON : {"fin":"…"}`;
+const derniere = t => { const p = String(t || '').trim().split(/(?<=[.!?…»”)])\s+/); return p[p.length - 1] || ''; };
+const finEnQuestion = sc => String(sc.fin || '').trim() ? /\?/.test(sc.fin) : /\?/.test(derniere(sc.corps));
+async function finSansQuestion(sc, demander, etape) {
+  if (!finEnQuestion(sc)) return sc;
+  etape('fin');
+  const fin0 = String(sc.fin || '').trim() || derniere(sc.corps);
+  try {
+    const a = await demander(SYS_FIN, 'La fin à réécrire :\n' + fin0 + '\n\nLe script, pour le contexte :\n' + [sc.accroche, sc.corps].join('\n\n'), v => v && String(v.fin || '').trim().length > 5 && !/\?/.test(v.fin));
+    const fin = String(a.fin).trim();
+    if (String(sc.fin || '').trim()) return Object.assign({}, sc, { fin });
+    const c = String(sc.corps).trim();
+    return Object.assign({}, sc, { corps: c.slice(0, c.length - fin0.length).trim(), fin });
+  } catch (e) {
+    if (e && (e.code === 'key' || e.code === 'stop')) throw e;
+    // en dernier recours, les phrases en question s'en vont
+    const garde = String(sc.fin || '').split(/(?<=[.!?…»”)])\s+/).filter(x => x.trim() && !/\?/.test(x));
+    return garde.length ? Object.assign({}, sc, { fin: garde.join(' ') }) : sc;
+  }
+}
+// ce qu'il veut changer, une fois le script écrit (« enlève ça, va plus au fond sur ça »)
+const SYS_RETOUCHE = BASE_IA + `
+
+Tu modifies le script d’un TikTok face caméra de Paolo (vidéo verticale, lue sur son prompteur), comme il te le demande : enlever des passages, aller plus au fond d’un point, changer l’accroche, le ton, la fin…
+- Fais ce qu’il demande, à la lettre. Le reste du script ne bouge pas : garde les mêmes phrases.
+- Pour aller plus au fond d’un point, sers-toi de ses notes et de son pense-bête : pourquoi c’est important, ce que ça change. Tu n’inventes rien ; si un fait manque, mets [à vérifier : …].
+- Ce que tu enlèves du script reste dans son pense-bête : rien ne se perd.
+- Mêmes règles : du parlé, des phrases courtes, « je » pour son avis et « on » pour embarquer le public, les nombres en chiffres, tout en français, jamais de gros mots, aucun texte à l’écran ni indication de plan.
+- La durée reste 1 min 45 : 270 à 290 mots en tout. S’il enlève un passage, développe ce qu’il garde, en commençant par ce qu’il veut approfondir.
+- Le script ne se termine jamais par une question.
+Dans « fait », dis-lui en une phrase ce que tu as changé, en le tutoyant.
+Réponds UNIQUEMENT en JSON : {"accroche":"…","corps":"…","fin":"…","fait":"…"}`;
+function messageRetouche(rt, vrac) {
+  const inf = listeInfos(rt.infos);
+  return [
+    'Ce qu’il veut changer :\n<<<\n' + String(rt.demande || '').trim() + '\n>>>',
+    'Le script actuel (accroche, corps, fin, séparés par une ligne vide) :\n' + String(rt.texte || '').trim(),
+    inf.length && 'Son pense-bête :\n' + inf.map(x => '- ' + x).join('\n'),
+    String(vrac || '').trim() && 'Ses notes :\n<<<\n' + String(vrac).trim() + '\n>>>',
+  ].filter(Boolean).join('\n\n');
+}
 const listeInfos = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(y => String(y).replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
 /* the vrac becomes the script, the same way on the phone and on the GitHub robot.
    demander(systeme, message, valider) asks Gemini; etape(quoi, a, b) says where it is. */
-async function ecrireScript(vrac, demander, etape) {
-  etape('script');
-  const r = await demander(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40);
-  let infos = listeInfos(r.infos);
-  const sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac, demander, etape);
+async function ecrireScript(vrac, demander, etape, retouche) {
+  etape(retouche ? 'retouche' : 'script');
+  const r = retouche
+    ? await demander(SYS_RETOUCHE, messageRetouche(retouche, vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40)
+    : await demander(SYS_VERTICAL, messageVrac(vrac), v => v && typeof v.corps === 'string' && v.corps.trim().length > 40);
+  let infos = listeInfos(retouche ? retouche.infos : r.infos);
+  let sc = await ajusterDuree({ accroche: String(r.accroche || '').trim(), corps: String(r.corps || '').trim(), fin: String(r.fin || '').trim() }, infos, vrac, demander, etape);
+  sc = await finSansQuestion(sc, demander, etape);
   const parts = [sc.accroche, sc.corps, sc.fin].filter(Boolean);
   const manque = oublis(vrac, parts.join('\n') + '\n' + infos.join('\n'));
   if (manque.length) {
@@ -176,7 +232,7 @@ async function ecrireScript(vrac, demander, etape) {
     } catch (e) { if (e && (e.code === 'key' || e.code === 'stop')) throw e; infos = infos.concat(manque); }
   }
   const texte = parts.join('\n\n');
-  return { titre: String(r.titre || '').trim().slice(0, 120), texte, infos, mots: nwords(texte) };
+  return { titre: retouche ? '' : String(r.titre || '').trim().slice(0, 120), texte, infos, mots: nwords(texte), fait: retouche ? String(r.fait || '').trim() : '' };
 }
 const SYS_RECASER = 'Tu aides Paolo à préparer un TikTok foot. Son pense-bête a oublié des infos de ses notes. Pour chaque phrase oubliée, écris l’info telle qu’elle ira dans son pense-bête : en français, quelle que soit la langue de la phrase (traduis), courte, exacte, avec TOUS les chiffres et TOUS les noms de la phrase, sans rien inventer. Une citation traduite garde ses guillemets et finit par « (traduit de l’anglais) », etc. Une idée ou un avis de Paolo reste à la première personne.\nRéponds UNIQUEMENT en JSON : {"infos":["…"]}, une ligne par phrase reçue.';
 // ---- fin de la copie ----
@@ -253,9 +309,10 @@ async function traiter(nom) {
   let rep;
   if (!CLE) rep = { erreur: 'cle', message: 'Pas de clé Gemini dans les secrets du dépôt (GEMINI_API_KEY).' };
   else {
-    console.log(id + ' : j\'écris le script');
+    console.log(id + (q.retouche ? ' : je change le script' : ' : j\'écris le script'));
     const etape = (k, a, b) => console.log(id + ' : ' + k + (a != null ? ' ' + a : '') + (b != null ? ' ' + b : ''));
-    try { rep = await ecrireScript(String(q.vrac || ''), gemini, etape); }
+    // une demande « change le script » (retouche) ou un script à écrire avec le vrac
+    try { rep = await ecrireScript(String(q.vrac || ''), gemini, etape, q.retouche && typeof q.retouche === 'object' ? q.retouche : undefined); }
     catch (e) { console.error(id + ' : ' + e.message); rep = { erreur: e.code === 'key' ? 'cle' : e.code || 'erreur', message: e.message }; }
   }
   d = await lire(chemin);
