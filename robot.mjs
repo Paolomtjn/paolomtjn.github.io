@@ -17,7 +17,7 @@ const ATTENTE = +(process.env.ROBOT_ATTENTE ?? 25000);
 const TROP_VIEUX = 6 * 3600000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- recopié de telephone/app.html (version 12) ----
+// ---- recopié de telephone/app.html (version 13) ----
 const STYLE_PAOLO = 'Paolo, étudiant en journalisme. Il fait des TikToks face caméra et un podcast audio en solo.';
 const BASE_IA = [
   'Tu es l’assistant de création de Paolo, comme un producteur et un pote qui l’aide à fabriquer ses contenus.',

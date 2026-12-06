@@ -96,7 +96,9 @@ textarea:focus,input[type=text]:focus{outline:2px solid var(--ink);outline-offse
 input.titre{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px;font-weight:600;margin-bottom:6px}
 .drv{font-size:13px;color:var(--mute);margin:8px 0 0}
 .drv.bad{color:var(--warn)}
-h1{cursor:pointer}
+.homeb{display:flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:999px;padding:8px 14px 8px 10px;font-size:15px;font-weight:700;white-space:nowrap}
+.homeb svg{display:block}
+.maj{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 66px);z-index:30;border:0;background:var(--red);color:#fff;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:92vw}
 .steps button svg{display:block}
 .back{display:inline-block;margin:0 0 10px;font-weight:600;font-size:15px}
 .docs .open small .ok{color:var(--ok)}
@@ -230,9 +232,9 @@ input[type=range]{width:100%;accent-color:var(--ink);height:32px}
 </style>
 
 <header class="top"><div class="wrap">
-  <h1 id="brand" title="Mes vidéos">Studio<i></i></h1>
+  <h1 id="brand">Studio<i></i></h1>
+  <button type="button" class="homeb" id="toHome" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Mes vidéos</button>
   <nav class="steps" id="steps">
-    <button type="button" data-step="projets" aria-label="Mes vidéos"><b><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 7.2 8 2l6 5.2V14h-4v-4H6v4H2z" fill="currentColor"/></svg></b><span>Vidéos</span></button>
     <button type="button" data-step="texte"><b>1</b><span>Texte</span></button>
     <button type="button" data-step="filmer"><b>2</b><span>Filmer</span></button>
     <button type="button" data-step="montage"><b>3</b><span>Montage</span></button>
@@ -401,10 +403,11 @@ async function gemini(systeme, message, valider, onChars) {
         if (fin === 'length') throw new Error('réponse coupée');
         const v = lireJson(content);
         if (valider && !valider(v)) throw new Error('réponse incomplète');
+        if (store.get('gemKo', false)) store.set('gemKo', false);
         return v;
       } catch (e) {
         last = e.name === 'AbortError' ? Object.assign(new Error('pas de réponse'), { code: 'timeout' }) : e;
-        if (last.code === 'key') throw last;
+        if (last.code === 'key') { store.set('gemKo', true); throw last; }
         if (last.code === 'quota' || last.code === 'http') break; // next model
       } finally { clearTimeout(t); if (GEM.ctrl === ctrl) GEM.ctrl = null; }
     }
@@ -710,7 +713,7 @@ async function faireScript(job, local, retouche) {
         : c === 'net' ? 'Pas de connexion : il en faut une pour écrire le script.'
           : c === 'timeout' ? 'Gemini ne répond pas. Réessaie dans un moment.'
             : 'Le script n\'a pas pu s\'écrire (' + ((e && e.message) || 'erreur') + '). Réessaie.', true);
-    if (c === 'key') { const d = $('#keyBox'); if (d) d.open = true; }
+    if (c === 'key') { if (!$('#keyBox') && S.step === 'texte') render(); const d = $('#keyBox'); if (d) d.open = true; }
   }
   vracUI();
 }
@@ -828,9 +831,40 @@ function robotUI() {
   };
 }
 
+/* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
+const APP_V = +'13' || 0;
+const MAJ = { at: 0, v: 0 };
+async function majCheck(force) {
+  if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
+  MAJ.at = Date.now();
+  let v = 0;
+  try { v = +((String(await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text()).match(/studio-(\d+)/) || [])[1] || 0); } catch (e) { return; }
+  if (v <= APP_V) return;
+  MAJ.v = v;
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) { await reg.update(); if (reg.installing || reg.waiting) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 2500); }); }
+  } catch (e) { /* the page reload alone also brings it */ }
+  const t = store.get('majTente', null), deja = t && t.v === v && Date.now() - t.t < 10 * 60000; // never in a loop
+  if (!deja && S.step === 'projets' && !document.hidden && !occupe() && !V.busy && !S.live) { store.set('majTente', { v, t: Date.now() }); location.reload(); return; }
+  majUI();
+}
+function majUI() {
+  let b = $('#maj');
+  if (!MAJ.v) return;
+  if (!b) {
+    b = document.createElement('button'); b.type = 'button'; b.id = 'maj'; b.className = 'maj';
+    b.textContent = 'Nouvelle version de Studio : touche ici';
+    b.onclick = () => { store.set('majTente', { v: MAJ.v, t: Date.now() }); location.reload(); };
+    document.body.appendChild(b);
+  }
+  b.hidden = !(S.step === 'projets' || S.step === 'texte');
+}
+
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (V.busy) V.away = true; return; }
+  majCheck();
   if (V.waitResume) { V.waitResume = false; faireScript(store.get('vracJob', null)); return; }
   // back on Studio with a request sent before: if iOS cut it without saying so, nothing arrives any more → ask again
   if (V.busy && GEM.ctrl && GEM.stream && GEM.t0 < hiddenAt) {
@@ -891,7 +925,7 @@ function vracUI() {
   const b = $('#mkScript'); if (b) { b.disabled = V.busy; b.textContent = V.busy ? 'Écriture… ' + pc + ' %' : (S.script.trim() && S.script !== SAMPLE ? 'Refaire le script avec le vrac' : 'Faire le script avec le vrac'); }
 }
 function vracHTML() {
-  const has = !!gemKey();
+  const has = !!gemKey(), ko = has && store.get('gemKo', false);
   return '<section class="card vrac"><label class="lbl" for="vrac">Ton vrac</label>'
     + '<textarea id="vrac" rows="6" placeholder="Vide ton sac : tes idées, des bouts d\'articles, des chiffres, des citations, et tes consignes (« --> commence par le match »).">' + esc(S.vrac) + '</textarea>'
     + '<button type="button" class="btn ghost wide" id="mkScript" style="margin-top:10px">Faire le script avec le vrac</button>'
@@ -899,21 +933,22 @@ function vracHTML() {
     + '<p class="vst" id="vst" role="status"></p>'
     + '<p class="note" id="vaway" hidden>Tu peux passer sur une autre app : si iOS met l\'écriture en pause, elle reprend toute seule quand tu reviens sur Studio.</p>'
     + '<p class="note">Mêmes règles que la régie : tes consignes d\'abord, rien ne se perd (tout ce qui n\'entre pas dans la vidéo va dans ton pense-bête), du parlé, pour une vidéo verticale de 1 min 45, toujours.</p>'
-    + '<details class="key" id="keyBox"' + (has ? '' : ' open') + '><summary>' + (has ? 'Clé Gemini enregistrée' : 'Ta clé Gemini gratuite (une seule fois)') + '</summary>'
+    + (has && !ko ? '' : '<details class="key" id="keyBox" open><summary' + (ko ? ' class="bad"' : '') + '>' + (ko ? 'Google refuse ta clé Gemini : colles-en une nouvelle' : 'Ta clé Gemini gratuite (une seule fois)') + '</summary>'
     + '<ol><li>Sur ce téléphone, ouvre <b>aistudio.google.com/apikey</b> et connecte-toi avec ton compte Google (le même que pour la régie).</li><li>Copie ta clé (bouton copier à côté), ou touche « Create API key » s\'il n\'y en a pas.</li><li>Colle-la ici, puis Enregistrer.</li></ol>'
     + '<input class="key" id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="' + (has ? 'Clé enregistrée (colle une nouvelle pour la changer)' : 'Colle la clé ici') + '">'
     + '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" id="saveKey">Enregistrer</button>' + (has ? '<button type="button" class="link" id="dropKey">Retirer la clé</button>' : '') + '</div>'
-    + '<p class="note">Elle reste sur ce téléphone. Gratuit : c\'est la même IA que la régie.</p></details>'
+    + '<p class="note">Elle reste sur ce téléphone. Gratuit : c\'est la même IA que la régie.</p></details>')
     + '</section>';
 }
 function bindVrac() {
   const ta = $('#vrac'); if (!ta) return;
   ta.addEventListener('input', () => { S.vrac = ta.value; store.set('vrac', S.vrac); });
   $('#mkScript').onclick = () => faireScript();
-  $('#saveKey').onclick = () => {
+  const sk = $('#saveKey');
+  if (sk) sk.onclick = () => {
     const v = $('#gemKey').value.trim();
     if (v.length < 20) { vracMsg('Cette clé paraît trop courte : copie-la en entier.', true); return; }
-    store.set('gemKey', v); V.msg = 'Clé enregistrée.'; V.err = false; render();
+    store.set('gemKey', v); store.set('gemKo', false); V.msg = 'Clé enregistrée.'; V.err = false; render();
   };
   const d = $('#dropKey'); if (d) d.onclick = () => { store.set('gemKey', ''); V.msg = 'Clé retirée.'; V.err = false; render(); };
   vracUI();
@@ -1212,11 +1247,9 @@ function videsOut() {
 /* ---------- the top of a video: back home + its title ---------- */
 function titreHTML() {
   const cd = curDoc();
-  return '<section class="card"><button type="button" class="link back" id="toHome">← Mes vidéos</button>'
-    + '<input class="titre" id="titre" maxlength="120" autocomplete="off" placeholder="Titre de cette vidéo" value="' + esc(cd ? cd.titre || '' : '') + '"></section>';
+  return '<section class="card"><input class="titre" id="titre" maxlength="120" autocomplete="off" placeholder="Titre de cette vidéo" value="' + esc(cd ? cd.titre || '' : '') + '"></section>';
 }
 function bindTitre() {
-  $('#toHome').onclick = () => go('projets');
   const ti = $('#titre');
   if (ti) ti.addEventListener('input', () => {
     let d = curDoc();
@@ -2570,6 +2603,9 @@ function go(step) {
   if (step === 'filmer') tryLive();
 }
 function render() {
+  const home = S.step === 'projets';
+  $('#brand').hidden = !home; $('#toHome').hidden = home; $('#steps').hidden = home;
+  majUI();
   $$('#steps button').forEach(b => {
     b.classList.toggle('on', b.dataset.step === S.step);
     b.disabled = (b.dataset.step === 'montage' || b.dataset.step === 'video') && !S.takes.length;
@@ -3370,7 +3406,7 @@ document.addEventListener('click', e => {
   if (g === 'color') { const cc = $('.sw.custom'); if (cc) cc.classList.remove('on'); const ci = $('#ccol'); if (ci) ci.value = val; }
   updDemo();
 });
-$('#brand').addEventListener('click', () => go('projets'));
+$('#toHome').addEventListener('click', () => go('projets'));
 $$('#steps button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.step === 'video' && S.step !== 'video') { startMontage(); return; }
   go(b.dataset.step);
@@ -3386,7 +3422,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (document.hidden) engine.pause();
 });
-if (location.hash === '#debug') window.__studio = { go, PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad, PH, chercherPhotos, scheduleAssets, makePlan, openDoc, ouvrir, faireCode, lireCode, relier, prisesDe, idb, robotVerifie };
+if (location.hash === '#debug') window.__studio = { go, PG, V, GEM, ROBOT, ecrireScript, robotLit, syncDocs, partsOf, drv: () => ({ known: drvKnown, head: drvHead, st: DRV.st, busy: !!DRV.busy }), oublis, consignesDe, messageVrac, faireScript, S, getEngine, ASR, cleanWords, alignToWords, collapse, asrKick, asrSkip, asrStop, store, CRASH, phase, crash: () => crashNote, asrWindows, vad, PH, chercherPhotos, scheduleAssets, makePlan, openDoc, ouvrir, faireCode, lireCode, relier, prisesDe, idb, robotVerifie, majCheck, APP_V };
 if ('serviceWorker' in navigator && !FRAMED && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
@@ -3400,6 +3436,7 @@ S.takesDoc = S.docId;
 }
 render();
 migrerPrises().then(() => { if (!S.takesDoc) S.takesDoc = S.docId; return restoreTakes(true); }).then(() => { if (S.step === 'projets') docsUI(); });
+setTimeout(() => majCheck(true), 1500);
 })();
 </script>
 </body>
