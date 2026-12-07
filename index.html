@@ -207,14 +207,10 @@ input[type=range]{width:100%;accent-color:var(--ink);height:32px}
 .phr{list-style:none;margin:0;padding:0}
 .phr li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .phr li:first-child{border-top:0}
-.subs li{align-items:flex-start}
-.subs .st-t{flex:none;width:38px;padding-top:2px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
-.subs .st-x{flex:1;font-size:14px;line-height:1.4;cursor:pointer}
-.subs li.ed{flex-wrap:wrap}
-.subs .st-in{flex:1 1 0;min-width:0;font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.subs .st-row{display:flex;gap:8px;align-items:center;flex:1 1 100%;flex-wrap:wrap}
-.subs .st-row label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);flex:1 1 100%}
-.subs .st-row input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
+.sub-ta{min-height:240px;background:var(--bg)}
+.sub-keep{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mute);margin:12px 0}
+.sub-keep input{width:20px;height:20px;accent-color:var(--ok);flex:none}
+.sub-row{display:flex;gap:16px;align-items:center}
 .phr label{display:flex;gap:10px;align-items:flex-start;flex:1;font-size:14px;line-height:1.4;cursor:pointer}
 .phr input{width:20px;height:20px;accent-color:var(--ok);flex:none;margin-top:1px}
 .phr li.off span{text-decoration:line-through;color:var(--mute)}
@@ -861,7 +857,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'24' || 0;
+const APP_V = +'25' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -1550,8 +1546,10 @@ function applyNames(words) {
   for (const k of keys) {
     const from = k.split(' ').filter(Boolean), to = String(map[k] || '').split(/\s+/).filter(Boolean);
     if (!from.length || !to.length) continue;
-    const res = [];
+    const res = [], toN = to.map(w => norm(coreOf(w))).join(' ').split(' ').filter(Boolean);
     for (let i = 0; i < out.length;) {
+      // the right name already there (« Liverpool FC », « Kylian Mbappé »): left as it is, never doubled
+      if (toN.length > from.length && i + toN.length <= out.length && toN.every((f, x) => norm(coreOf(out[i + x].w)) === f)) { res.push(...out.slice(i, i + toN.length)); i += toN.length; continue; }
       if (i + from.length <= out.length && from.every((f, x) => norm(coreOf(out[i + x].w)) === f)) {
         const seg = out.slice(i, i + from.length), tail = (seg[seg.length - 1].w.match(/[.,;:!?… %€$£»"”)\]]+$/) || [''])[0];
         const rep = spread(seg, to); rep[rep.length - 1].w += tail;
@@ -2263,7 +2261,7 @@ function captionsFrom(words, L, set) {
       if (e - s < 0.9) e = Math.min(s + 0.9, ns);
     } else e = Math.max(e, s + 0.9);
     const lines = layoutLines(g, L, set) || [g.map(w => disp(w.w, set.upper)).filter(Boolean).join(' ')];
-    if (lines.join('').trim() && e - s > 0.05) caps.push({ s, e, lines, ws: g });
+    if (lines.join('').trim() && e - s > 0.05) caps.push({ s, e, lines });
   });
   caps.forEach((c, i) => { c.fi = i === 0 || c.s - caps[i - 1].e > 0.05; c.fo = i === caps.length - 1 || caps[i + 1].s - c.e > 0.05; });
   return caps;
@@ -4316,86 +4314,120 @@ function viewVideo(v) {
     playBtn.innerHTML = PAUSE; playBtn.style.opacity = 0; en.play().catch(() => {});
   });
   $('#back').onclick = () => go('montage');
-  bindSubs(p, en, playBtn);
+  bindSubs(p, en);
   if (S.result) bindResult();
   setBar(S.result ? 'Enregistrer dans ma galerie' : 'Créer la vidéo', S.result ? saveVideo : exportNow);
 }
-/* ---------- correcting the subtitles at the end: a word heard wrong is retyped on its line ----------
-   the new words take the place (and the moment) of the old ones in the take; « Retenir » also keeps it for the next videos,
-   like a proper name */
-const subTxt = c => c.ws.map(w => w.w).join(' ');
+/* ---------- correcting the subtitles at the end: everything heard, in one box ----------
+   he fixes the names and the words heard wrong right in the text; each word then goes back on the moment it is said:
+   the words he did not touch keep their timing, a new word takes the place (and the moment) of the one it replaces,
+   a word added shares the time of the word said just before */
+const subWords = p => p.words.filter(w => w.k != null);
+const subText = ws => ws.map((w, x) => w.w + (x === ws.length - 1 ? '' : SENT_END.test(w.w) || ws[x + 1].k !== w.k ? '\n' : ' ')).join('');
 function subsHTML(p) {
-  const caps = p.caps.filter(c => c.ws && c.ws.some(w => w.k != null));
-  if (!caps.length) return '';
-  return '<details class="card" id="subfix"' + (S.subOpen ? ' open' : '') + '><summary>Corriger les sous-titres <span class="mute" style="font-weight:400">' + caps.length + ' lignes</span></summary>'
-    + '<p class="note" style="margin:8px 0">Un mot mal entendu ? Touche ✎ sur sa ligne et écris le bon texte : il remplace l\'ancien, au même moment de la vidéo. Touche une ligne pour revoir le passage.'
-    + (S.result ? ' Après tes corrections, recrée la vidéo.' : '') + '</p><ul class="phr subs">'
-    + p.caps.map((c, ci) => !c.ws || !c.ws.some(w => w.k != null) ? '' : '<li data-ci="' + ci + '"><span class="st-t">' + fmt(c.s) + '</span><span class="st-x">' + esc(subTxt(c)) + '</span><button type="button" class="icon" data-se aria-label="Corriger cette ligne">✎</button></li>').join('')
-    + '</ul></details>';
+  const ws = subWords(p); if (!ws.length) return '';
+  const base = subText(ws), d = S.subDraft && S.subDraft.base === base ? S.subDraft.val : base;
+  return '<details class="card" id="subfix"' + (S.subOpen !== false ? ' open' : '') + '><summary>Corriger les sous-titres</summary>'
+    + '<p class="note" style="margin:8px 0 10px">Voici tout ce que j\'ai entendu. Corrige directement dans le texte (noms propres, mots mal entendus…), puis touche « Appliquer » : je recale chaque mot sur le moment où tu le dis.'
+    + (S.result ? ' Ensuite, recrée la vidéo.' : '') + '</p>'
+    + '<textarea id="subTa" class="sub-ta" rows="10" spellcheck="true" autocapitalize="sentences" aria-label="Tout le texte des sous-titres">' + esc(d) + '</textarea>'
+    + '<label class="sub-keep"><input type="checkbox" id="subKeep"' + (store.get('subKeep', true) ? ' checked' : '') + '> Retenir les noms propres corrigés pour mes prochaines vidéos</label>'
+    + '<div class="sub-row"><button type="button" class="btn" id="subApply">Appliquer mes corrections</button><button type="button" class="link" id="subUndo"' + (d === base ? ' hidden' : '') + '>Annuler</button></div>'
+    + '</details>';
 }
-function bindSubs(p, en, playBtn) {
+function bindSubs(p, en) {
   const box = $('#subfix'); if (!box) return;
+  const ws = subWords(p), base = subText(ws), ta = $('#subTa'), undo = $('#subUndo');
   box.addEventListener('toggle', () => { S.subOpen = box.open; });
-  box.querySelectorAll('li[data-ci]').forEach(li => {
-    const ci = +li.dataset.ci, c = p.caps[ci];
-    li.querySelector('.st-x').onclick = async () => { if (en.rec) return; window.scrollTo({ top: 0, behavior: 'smooth' }); await en.seek(c.s); playBtn.innerHTML = PAUSE; playBtn.style.opacity = 0; en.play().catch(() => {}); };
-    li.querySelector('[data-se]').onclick = () => {
-      if (en.rec) return;
-      if (en.playing) { en.pause(); playBtn.innerHTML = PLAY; playBtn.style.opacity = 1; }
-      en.seek(c.s + 0.05);
-      li.classList.add('ed');
-      li.innerHTML = '<span class="st-t">' + fmt(c.s) + '</span><input type="text" class="st-in" value="' + esc(subTxt(c)) + '" spellcheck="true" autocomplete="off" aria-label="Le bon texte de cette ligne">'
-        + '<div class="st-row"><label><input type="checkbox" data-sk> Retenir pour mes prochaines vidéos (comme un nom propre)</label>'
-        + '<button type="button" class="btn ghost" data-sok>Corriger</button><button type="button" class="link" data-sno>Annuler</button></div>';
-      const inp = li.querySelector('.st-in'); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
-      const ok = () => corrigerSousTitre(p, ci, inp.value, li.querySelector('[data-sk]').checked);
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } if (e.key === 'Escape') render(); });
-      li.querySelector('[data-sok]').onclick = ok;
-      li.querySelector('[data-sno]').onclick = () => render();
-    };
-  });
+  ta.addEventListener('input', () => { S.subDraft = { base, val: ta.value }; undo.hidden = ta.value === base; });
+  // the caret on a word: the video goes to that moment, to check what is said there
+  let tm = 0;
+  const follow = () => {
+    clearTimeout(tm);
+    tm = setTimeout(() => {
+      if (en.rec || en.playing) return;
+      const before = ta.value.slice(0, ta.selectionStart), n = before.split(/\s+/).filter(Boolean).length;
+      const w = ws[clamp(/\S$/.test(before) ? n - 1 : n, 0, ws.length - 1)];
+      if (w) en.seek(w.s);
+    }, 150);
+  };
+  ta.addEventListener('click', follow); ta.addEventListener('keyup', follow);
+  undo.onclick = () => { S.subDraft = null; ta.value = base; undo.hidden = true; };
+  $('#subKeep').onchange = e => store.set('subKeep', e.target.checked);
+  $('#subApply').onclick = () => corrigerTexte(p, ta.value, $('#subKeep').checked);
 }
-async function corrigerSousTitre(p, ci, texte, retenir) {
-  const c = p.caps[ci]; if (!c || !c.ws) return;
-  const toks = String(texte || '').trim().split(/\s+/).filter(Boolean), old = c.ws.filter(w => w.k != null);
-  if (!old.length || toks.join(' ') === old.map(w => w.w).join(' ')) { render(); return; }
-  // the words of the line in runs that follow each other in a take (a line almost always is one run; else the new words are
-  // shared out in order). A word cut out of the video between two runs stays in its take.
-  const parts = [];
-  old.forEach(w => { const l = parts[parts.length - 1]; if (l && l.k === w.k && w.i === l.i1 + 1) l.i1 = w.i; else parts.push({ k: w.k, i0: w.i, i1: w.i }); });
-  let used = 0;
-  parts.forEach((pt, n) => {
-    const cnt = n === parts.length - 1 ? toks.length - used : Math.min(toks.length - used, Math.round(toks.length * (pt.i1 - pt.i0 + 1) / old.length));
-    pt.to = toks.slice(used, used + cnt); used += pt.to.length;
-  });
-  const byTake = new Map();
-  parts.forEach(pt => { if (!byTake.has(pt.k)) byTake.set(pt.k, []); byTake.get(pt.k).push(pt); });
-  byTake.forEach((pts, k) => {
+async function corrigerTexte(p, texte, retenir) {
+  const old = subWords(p), a = old.map(w => w.w), b = String(texte || '').split(/\s+/).filter(Boolean);
+  if (!b.length) { toast('Le texte est vide'); return; }
+  if (a.join(' ') === b.join(' ')) { S.subDraft = null; toast('Rien n\'a changé'); render(); return; }
+  // what changed, word by word (the same words on both sides keep their place and their moment)
+  let pre = 0; while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0; while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  const A = a.slice(pre, a.length - suf), B = b.slice(pre, b.length - suf), n = A.length, m = B.length, M = m + 1;
+  const L = new Uint16Array((n + 1) * M);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * M + j] = A[i] === B[j] ? L[(i + 1) * M + j + 1] + 1 : Math.max(L[(i + 1) * M + j], L[i * M + j + 1]);
+  const runs = []; let i = 0, j = 0, ra = -1, rb = -1;
+  const close = () => { if (ra >= 0) { runs.push({ a0: pre + ra, a1: pre + i, b0: pre + rb, b1: pre + j }); ra = -1; } };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { close(); i++; j++; continue; }
+    if (ra < 0) { ra = i; rb = j; }
+    if (j >= m || (i < n && L[(i + 1) * M + j] >= L[i * M + j + 1])) i++; else j++;
+  }
+  close();
+  // each change goes back to its take: on the words it replaces, or (words added) after the word said just before
+  const edits = new Map(), add = (k, e) => { if (!edits.has(k)) edits.set(k, []); edits.get(k).push(e); };
+  for (const r of runs) {
+    const olds = old.slice(r.a0, r.a1), news = b.slice(r.b0, r.b1);
+    if (!olds.length) {
+      const pw = old[r.a0 - 1], nw = old[r.a0];
+      if (pw) add(pw.k, { i0: pw.i + 1, i1: pw.i, to: news }); else if (nw) add(nw.k, { i0: nw.i, i1: nw.i - 1, to: news });
+      continue;
+    }
+    // words that follow each other in a take (a word cut out of the video in between stays in its take)
+    const parts = [];
+    olds.forEach(w => { const l = parts[parts.length - 1]; if (l && l.k === w.k && w.i === l.i1 + 1) l.i1 = w.i; else parts.push({ k: w.k, i0: w.i, i1: w.i }); });
+    let used = 0;
+    parts.forEach((pt, x) => {
+      const cnt = x === parts.length - 1 ? news.length - used : Math.min(news.length - used, Math.round(news.length * (pt.i1 - pt.i0 + 1) / olds.length));
+      add(pt.k, { i0: pt.i0, i1: pt.i1, to: news.slice(used, used + cnt) }); used += cnt;
+    });
+  }
+  edits.forEach((es, k) => {
     const take = S.takes[k], tw = p.takes[k] && p.takes[k].words; if (!take || !tw) return;
     const ws = tw.map(w => w.w);
-    pts.sort((x, y) => y.i0 - x.i0).forEach(pt => ws.splice(pt.i0, pt.i1 - pt.i0 + 1, ...pt.to));   // from the end: the places before stay right
+    es.sort((x, y) => y.i0 - x.i0 || y.i1 - x.i1).forEach(e => ws.splice(e.i0, Math.max(0, e.i1 - e.i0 + 1), ...e.to));   // from the end: the places before stay right
     take.text = ws.join(' '); take.edited = true;
   });
-  // kept for the next videos: what changed in the middle of the line (a few words), like a proper name
+  // the names he fixed are kept for the next videos, as in « Noms propres » (a sentence that only got its capital back is not a name)
+  let kept = 0;
   if (retenir) {
-    const a = old.map(w => w.w), b = toks, key = w => norm(coreOf(w));
-    let i = 0; while (i < a.length && i < b.length && key(a[i]) === key(b[i])) i++;
-    let j = 0; while (j < a.length - i && j < b.length - i && key(a[a.length - 1 - j]) === key(b[b.length - 1 - j])) j++;
-    let i0 = i, a1 = a.length - j, b1 = b.length - j;
-    if (i0 === a1 || i0 === b1) { if (i0 > 0) i0--; else if (j > 0) { a1++; b1++; } }   // a word added or taken out: kept with its neighbour (« Réal de » → « Real »)
-    const from = a.slice(i0, a1).map(key).filter(Boolean), to = b.slice(i0, b1).join(' ').replace(/[.,;:!?…»"”)\]]+$/, '').replace(/^[«"“(\[]+/, '').trim();
-    if (from.length && from.length <= 4 && to) {
-      const map = nomsGet(), ok = new Set(store.get('nomsOk', []));
-      map[from.join(' ')] = to; ok.add(norm(to)); store.set('noms', map); store.set('nomsOk', [...ok]);
+    const map = nomsGet(), ok = new Set(store.get('nomsOk', [])), key = w => norm(coreOf(w));
+    for (const r of runs) {
+      let a0 = r.a0, b0 = r.b0;
+      if ((a0 === r.a1 || b0 === r.b1) && a0 > 0 && b0 > 0) { a0--; b0--; }   // a word added or taken out: kept with the word before
+      const olds = a.slice(a0, r.a1), news = b.slice(b0, r.b1);
+      if (!olds.length || olds.length > 4 || !news.length || news.length > 6) continue;
+      if (olds.map(coreOf).join(' ') === news.map(coreOf).join(' ')) continue;   // only the punctuation changed
+      if (olds.slice(0, -1).some(w => SENT_END.test(w)) || news.slice(0, -1).some(w => SENT_END.test(w))) continue;   // a name never runs over the end of a sentence
+      const caseOnly = olds.map(key).join(' ') === news.map(key).join(' '), added = r.a0 === r.a1;
+      // a capital that only starts a sentence is not a name: a word added there, or one that only got its capital back
+      const name = news.some((w, x) => {
+        const c = coreOf(w); if (!/\p{Lu}/u.test(c) || NOT_NAME.has(norm(c))) return false;
+        const start = b0 + x === 0 || SENT_END.test(b[b0 + x - 1]);
+        return !start || /\p{Lu}/u.test(c.slice(1)) || (!added && !caseOnly);
+      });
+      const from = olds.map(key).filter(Boolean).join(' '), to = news.join(' ').replace(/[.,;:!?…»"”)\]]+$/, '').replace(/^[«"“(\[]+/, '').trim();
+      if (!name || !from || !to) continue;
+      map[from] = to; ok.add(norm(to)); kept++;
     }
+    if (kept) { store.set('noms', map); store.set('nomsOk', [...ok]); }
   }
   saveTakes();
-  S.subOpen = true;
+  S.subDraft = null; S.subOpen = true;
+  const at = old[Math.min(old.length - 1, runs.length ? runs[0].a0 : 0)];
   await replan();
-  const pl = S.plan, at = pl && pl.caps.find(x => x.e > c.s + 0.02);
-  if (at) getEngine().seek(at.s + 0.05);
-  const box = $('#subfix'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  toast('Sous-titre corrigé');
+  if (at) getEngine().seek(at.s);
+  toast(runs.length + (runs.length > 1 ? ' corrections' : ' correction') + (kept ? ' · ' + kept + (kept > 1 ? ' noms retenus' : ' nom retenu') : ''));
 }
 function resultHTML() {
   return '<section class="card result"><div class="lbl">Ta vidéo est prête <span class="mute">' + fmt(S.result.dur) + ' · ' + S.result.ext.toUpperCase() + '</span></div>'
