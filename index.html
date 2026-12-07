@@ -320,7 +320,7 @@ const SAMPLER = capUse('sample');
 const FRAMED = window.parent !== window;
 
 const SAMPLE = "Tout le monde parle du mercato, mais personne ne regarde le vrai problème. Le milieu de terrain n'a plus de patron. Quand le match s'emballe, personne ne calme le jeu. Regardez les trois derniers matchs : on perd le ballon dans les vingt dernières minutes. Il faut une recrue à ce poste, et vite. Et vous, vous prendriez qui ? Dites-le en commentaire.";
-const DEF = { color: '#FFFFFF', size: 'moyen', pos: 0.71, upper: true, look: 'signature', cut: 'normales', motion: true, audio: true, quality: '1080', mirror: false, tics: true, asrm: 'rapide', sfx: true };
+const DEF = { color: '#FFFFFF', size: 'moyen', pos: 0.71, upper: true, look: 'signature', cut: 'normales', motion: true, audio: true, quality: '1080', mirror: false, tics: true, asrm: 'rapide', sfx: true, breath: 'fortes', fx: true };
 const COLORS = [['#FFFFFF', 'Blanc'], ['#F3EAD8', 'Crème'], ['#FFD43B', 'Jaune'], ['#FF5A4F', 'Rouge'], ['#9FD3FF', 'Ciel']];
 const LOOKS = {
   aucun: { label: 'Naturel', ops: [], vig: 0, chip: 'linear-gradient(135deg,#7d8590,#c9ccd1)' },
@@ -333,7 +333,9 @@ const LOOKS = {
    only a real blank goes (longer than « gap »), and only if the cut takes away at least « min »: a cut that removes a hair
    makes the face jump for nothing (the choppy look) — the breath and the short pause of the take stay, as he said it */
 const CUTS = { aucune: null, douces: { pre: 0.12, post: 0.32, gap: 0.9, min: 0.35 }, normales: { pre: 0.05, post: 0.24, gap: 0.55, min: 0.25 }, serrees: { pre: 0.03, post: 0.14, gap: 0.32, min: 0.15 } };
-const VAD_V = 3; // v3: the start of each shot found to 10 ms, right on the first sound of the word
+const VAD_V = 4; // v3: the start of each shot found to 10 ms, right on the first sound of the word; v4: the strong breaths found too
+/* the breaths cut out: how far under his loudest words a breath may be (dB) and still be cut (the « strong » ones are heard clearly) */
+const BREATH = { garder: null, fortes: 30, toutes: 40 };
 const PREROLL = 0.3; // s: how long before the cut the next shot starts rolling (silent)
 const SAFE = 0.025;
 const REC_DELAY = 0; // s: the file's sound delayed to match the images (not needed: the line of images below already puts them in step)
@@ -851,7 +853,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'22' || 0;
+const APP_V = +'23' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -1592,6 +1594,94 @@ function vad(a) {
   for (const g of segs) { const l = merged[merged.length - 1]; if (l && g[0] - l[1] <= 18) l[1] = Math.max(l[1], g[1]); else merged.push(g.slice()); }
   return merged.filter(([s, e]) => e - s >= 8).map(([s, e]) => ({ s: s * H, e: Math.min(a.dur, e * H) }));
 }
+/* ---------- the strong breaths between two words ----------
+   each 10 ms of sound is described: its level, whether it has a pitch (a voice), where its sound sits in the spectrum.
+   A breath is noise without a voice, loud enough to be heard, whose sound sits in the middle of the spectrum (the hiss of an « s »
+   or a « ch » sits higher: those stay), 0.12 to 1.2 s long, and never inside a word. Where it touches a word, that word keeps
+   its edge (60 ms after, 50 ms before), so a sound of the word is never cut. Checked on recordings of French voices, mic close. */
+function fftIn(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), h = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < h; k++) {
+        const a = i + k, b = a + h, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+function soundFrames(a) {
+  const R = a.rate, H = Math.round(R * 0.01), N = 512, x = a.data, n = Math.floor(x.length / H);
+  const db = new Float32Array(n), per = new Float32Array(n), cen = new Float32Array(n), lowR = new Float32Array(n), hiR = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = i * H; j < (i + 1) * H; j++) s += x[j] * x[j]; db[i] = 10 * Math.log10(s / H + 1e-10); }
+  const sorted = Array.from(db).sort((p, q) => p - q), qt = p => sorted[Math.min(n - 1, Math.floor(p * n))];
+  const floor = qt(0.1), loud = qt(0.97);
+  // the pitch: the sound under ~900 Hz, at 4 kHz, compared with itself 2.5 to 14 ms later
+  const D = 4, m = Math.floor(x.length / D), lp = new Float32Array(m);
+  { const k = Math.exp(-2 * Math.PI * 900 / R); let y1 = 0, y2 = 0, acc = 0, c = 0;
+    for (let i = 0; i < m * D; i++) { y1 = (1 - k) * x[i] + k * y1; y2 = (1 - k) * y1 + k * y2; acc += y2; if (++c === D) { lp[(i / D) | 0] = acc / D; acc = 0; c = 0; } } }
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  const re = new Float32Array(N), im = new Float32Array(N), bin = R / N, b = f => Math.max(1, Math.min(N / 2 - 1, Math.round(f / bin)));
+  const B60 = b(60), B400 = b(400), B4500 = b(4500), B7800 = b(7800), W4 = 128, L0 = 10, L1 = 57;
+  for (let i = 0; i < n; i++) {
+    if (db[i] < floor + 3) continue;
+    const c4 = Math.round((i * H + H / 2) / D) - W4 / 2;
+    if (c4 >= 0 && c4 + W4 + L1 < m) {
+      let best = 0;
+      for (let L = L0; L <= L1; L++) {
+        let sxy = 0, sxx = 0, syy = 0;
+        for (let j = 0; j < W4; j++) { const p = lp[c4 + j], r = lp[c4 + j + L]; sxy += p * r; sxx += p * p; syy += r * r; }
+        const v = sxy / Math.sqrt(sxx * syy + 1e-12); if (v > best) best = v;
+      }
+      per[i] = best;
+    }
+    const c = i * H + H / 2 - N / 2;
+    for (let j = 0; j < N; j++) { const k = c + j; re[j] = k >= 0 && k < x.length ? x[k] * win[j] : 0; im[j] = 0; }
+    fftIn(re, im);
+    let T = 0, Lo = 0, Hi = 0, cw = 0;
+    for (let k = B60; k <= B7800; k++) { const P = re[k] * re[k] + im[k] * im[k] + 1e-14; T += P; cw += P * k * bin; if (k < B400) Lo += P; if (k >= B4500) Hi += P; }
+    cen[i] = cw / T; lowR[i] = Lo / T; hiR[i] = Hi / T;
+  }
+  return { n, H: 0.01, db, per, cen, lowR, hiR, floor, loud };
+}
+/* the breaths of a take: [start of the cut, end of the cut, how far under the loudest words it is (dB)] */
+function breathsOf(a) {
+  const f = soundFrames(a), { n, H, db, per, cen, lowR, hiR, floor, loud } = f, out = [];
+  if (loud - floor < 18) return out;   // a noisy place (wind, street): a breath cannot be told from the noise, nothing is cut
+  const lvl = i => db[i] > floor + 5;
+  const voiced = i => lvl(i) && ((per[i] >= 0.5 && lowR[i] >= 0.15) || lowR[i] >= 0.5);   // a voice always has its lows
+  const fric = i => lvl(i) && !voiced(i) && (cen[i] > 3000 || hiR[i] > 0.25);
+  const breathy = i => lvl(i) && !voiced(i) && !fric(i) && cen[i] > 600 && lowR[i] < 0.45;
+  const runs = []; let on = -1, last = -1;
+  for (let i = 0; i <= n; i++) {
+    const end = i === n || voiced(i) || fric(i);
+    if (!end && breathy(i)) { if (on < 0) on = i; last = i; }
+    if (on >= 0 && (end || i - last > 3)) { runs.push([on, last + 1]); on = -1; }
+  }
+  for (const [s, e] of runs) {
+    const dur = (e - s) * H;
+    if (dur < 0.12 || dur > 1.2) continue;
+    let pk = -200; for (let i = s; i < e; i++) if (db[i] > pk) pk = db[i];
+    if (pk < floor + 8 || pk < loud - BREATH.toutes || pk > loud - 8) continue;   // as loud as his voice: not a breath
+    let vb = s - 1; while (vb >= 0 && !voiced(vb) && !fric(vb)) vb--;
+    let va = e; while (va < n && !voiced(va) && !fric(va)) va++;
+    const gb = vb < 0 ? 9 : (s - vb - 1) * H, ga = va >= n ? 9 : (va - e) * H;
+    if (gb < 0.03 && ga < 0.03 && dur < 0.3) continue;   // between two sounds of the same word
+    const cs = vb >= 0 ? Math.max(s * H, (vb + 1) * H + 0.06) : s * H, ce = va < n ? Math.min(e * H, va * H - 0.05) : e * H;
+    if (ce - cs >= 0.1) out.push([Math.round(cs * 1000) / 1000, Math.round(ce * 1000) / 1000, Math.round(loud - pk)]);
+  }
+  return out;
+}
+/* what the sound analysis keeps of a take: where he speaks, and his strong breaths */
+function analyseSon(a) {
+  let br = [];
+  try { br = breathsOf(a); } catch (e) { br = []; }
+  return { dur: a.dur, segs: vad(a), br, ok: true, v: VAD_V };
+}
 function keepIntervals(segs, dur, level) {
   const p = CUTS[level];
   if (!p || !segs.length) return [{ s: 0, e: dur }];
@@ -1952,7 +2042,7 @@ function alignToWords(text, ref) {
 /* the sound of a take, cut to the speech; done before the model is loaded so the big buffers are freed by then */
 async function asrPrepare(tk) {
   const a = await decodeMono(tk.blob);
-  if (!tk.an || !tk.an.ok || tk.an.v !== VAD_V) { tk.an = { dur: a.dur, segs: vad(a), ok: true, v: VAD_V }; tk.dur = a.dur; }
+  if (!tk.an || !tk.an.ok || tk.an.v !== VAD_V) { tk.an = analyseSon(a); tk.dur = a.dur; }
   return asrWindows(a.data, tk.an.segs);
 }
 const asrPending = t => (!t.asr || (ASR_MODELS[t.asr.m] || { rank: -1 }).rank < ASR_MODELS[asrKey()].rank) && !t.asrFail && asrActive();
@@ -2233,6 +2323,8 @@ function motionPlan(segs, total, on) {
   });
 }
 const ease = u => (1 - Math.cos(Math.PI * clamp(u, 0, 1))) / 2;
+/* the opening: the image starts 12 % closer and pulls back onto the face in 0.5 s (with the whoosh) */
+const openZoom = (t, set) => set.fx === false || t >= 0.5 ? 1 : 1 + 0.12 * (1 - easeOut(t / 0.5));
 function zoomAt(z, t) { for (const b of z) if (t >= b.t0 && t < b.t1) return b.a + (b.b - b.a) * ease((t - b.t0) / (b.t1 - b.t0)); return 1; }
 function drawCover(ctx, src, x, y, w, h, z, mirror, ay) {
   const sw = src.videoWidth || src.naturalWidth || src.width, sh = src.videoHeight || src.naturalHeight || src.height;
@@ -2266,12 +2358,107 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 /* a photo comes in sharp on the word (0.12 s, with a small punch), and leaves quickly (0.16 s) */
 const easeOut = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
-function drawAsset(ctx, a, t, W, H) {
+const backOut = u => { u = clamp(u, 0, 1); const c = 1.9; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };   // goes a little past, then settles
+function drawContain(ctx, src, x, y, w, h) {
+  const sw = src.videoWidth || src.naturalWidth || src.width, sh = src.videoHeight || src.naturalHeight || src.height;
+  if (!sw || !sh) return;
+  const r = Math.min(w / sw, h / sh), dw = sw * r, dh = sh * r;
+  ctx.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+/* the colour of a logo: its most vivid pixels, made bright enough to glow behind it (a logo in black and white gives a cold grey-blue);
+   and whether it is mostly dark (black letters would vanish on the dark background: it then sits on a white plate) */
+function teinteDe(img) {
+  const out = { tint: [92, 116, 160], dark: false };
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 48;
+    const x = c.getContext('2d'); drawContain(x, img, 0, 0, 48, 48);
+    const d = x.getImageData(0, 0, 48, 48).data;
+    let r = 0, g = 0, b = 0, w = 0, op = 0, dk = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 200) continue;
+      const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), sat = mx ? (mx - mn) / mx : 0;
+      op++; if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] < 70) dk++;
+      if (sat < 0.3 || mx < 50) continue;
+      const k = sat * sat; r += d[i] * k; g += d[i + 1] * k; b += d[i + 2] * k; w += k;
+    }
+    out.dark = op > 20 && dk / op > 0.75;   // all dark (Ligue 1, Premier League, Ligue des champions); a navy badge with light inside stays as it is
+    if (w >= 3) { r /= w; g /= w; b /= w; const m = Math.max(r, g, b) || 1, f = 235 / m; out.tint = [Math.round(r * f), Math.round(g * f), Math.round(b * f)]; }
+  } catch (e) { /* the default colour */ }
+  return out;
+}
+const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + clamp(a, 0, 1).toFixed(3) + ')';
+/* the logo once, with its shadow, at the size it is shown (the shadow of a cut-out shape is costly: not painted at every image) */
+function logoSprite(a, lw, lh, W) {
+  const key = Math.round(lw) + 'x' + Math.round(lh);
+  if (a._spr && a._spr.key === key) return a._spr;
+  const m = Math.round(W * 0.08), c = document.createElement('canvas'); c.width = Math.round(lw) + 2 * m; c.height = Math.round(lh) + 2 * m;
+  const x = c.getContext('2d');
+  x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = W * 0.045; x.shadowOffsetY = W * 0.014;
+  if (a.dark) {   // a dark logo: on a white plate, the shadow goes under the plate
+    const pd = Math.round(Math.max(lw, lh) * 0.1);
+    x.fillStyle = '#F7F7F5'; roundRect(x, m - pd, m - pd, Math.round(lw) + 2 * pd, Math.round(lh) + 2 * pd, pd * 1.2); x.fill();
+    x.shadowColor = 'transparent';
+  }
+  x.drawImage(a.el, m, m, Math.round(lw), Math.round(lh));
+  const sh = document.createElement('canvas'); sh.width = Math.round(lw); sh.height = Math.round(lh);
+  a._spr = { key, c, m, sh };
+  return a._spr;
+}
+/* a club, a league: the face goes dark, a light of the club's colour behind its logo; the logo lands with a little overshoot and a wave
+   on the hit, then one sweep of light crosses it, and it drifts slowly until it leaves */
+function drawLogo(ctx, a, t, W, H, fx) {
+  const el = a.el, u = t - a.s, d = Math.max(0.5, a.e - a.s);
+  const al = (a.joinIn ? 1 : clamp(u / 0.12, 0, 1)) * (a.joinOut ? 1 : clamp((a.e - t) / 0.18, 0, 1));
+  const tint = a.tint || [92, 116, 160], cy = H * 0.38;
+  ctx.save(); ctx.globalAlpha = al;
+  ctx.fillStyle = 'rgba(7,8,11,0.84)'; ctx.fillRect(0, 0, W, H);
+  const pulse = fx ? 1 + 0.35 * (1 - easeOut(u / 0.5)) : 1;
+  const g = ctx.createRadialGradient(W / 2, cy, 0, W / 2, cy, W * 0.8);
+  g.addColorStop(0, rgba(tint, 0.5 * pulse)); g.addColorStop(0.42, rgba(tint, 0.16 * pulse)); g.addColorStop(1, rgba(tint, 0));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (fx && u >= 0 && u < 0.55) {
+    const k = easeOut(u / 0.55);
+    ctx.strokeStyle = rgba([255, 255, 255], 0.55 * (1 - k)); ctx.lineWidth = Math.max(1, W * 0.01 * (1 - k));
+    ctx.beginPath(); ctx.arc(W / 2, cy, W * (0.2 + 0.38 * k), 0, 2 * Math.PI); ctx.stroke();
+  }
+  const sw = el.naturalWidth || el.width || 1, sh = el.naturalHeight || el.height || 1, kb = a.dark ? 0.84 : 1, r = Math.min(W * 0.6 * kb / sw, H * 0.3 * kb / sh), lw = sw * r, lh = sh * r;
+  const pop = fx ? backOut(u / 0.36) : easeOut(u / 0.2);
+  const sc = (0.6 + 0.4 * pop) * (1 + 0.04 * ease(u / d)) * (a.joinOut ? 1 : 1 - 0.07 * (1 - clamp((a.e - t) / 0.18, 0, 1)));
+  const rot = fx ? -0.1 * Math.pow(1 - clamp(u / 0.36, 0, 1), 2) : 0;
+  const spr = logoSprite(a, lw, lh, W);
+  ctx.translate(W / 2, cy); ctx.rotate(rot); ctx.scale(sc, sc);
+  ctx.drawImage(spr.c, -lw / 2 - spr.m, -lh / 2 - spr.m);
+  if (fx && u > 0.32 && u < 0.98) {
+    const k = (u - 0.32) / 0.66, x = spr.sh.getContext('2d'), w = spr.sh.width, h = spr.sh.height;
+    x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.drawImage(el, 0, 0, w, h);
+    x.globalCompositeOperation = 'source-in';
+    const bx = -w * 0.6 + k * w * 2.2, lg = x.createLinearGradient(bx, 0, bx + w * 0.45, h * 0.35);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.75)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = lg; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = al * 0.6 * Math.sin(Math.PI * k); ctx.drawImage(spr.sh, -lw / 2, -lh / 2);
+  }
+  ctx.restore();
+}
+function drawAsset(ctx, a, t, W, H, fx) {
+  if (a.layout === 'logo') { drawLogo(ctx, a, t, W, H, fx); return; }
   const el = a.el, u = (t - a.s) / (a.e - a.s);
   const al = (a.joinIn ? 1 : clamp((t - a.s) / 0.12, 0, 1)) * (a.joinOut ? 1 : clamp((a.e - t) / 0.16, 0, 1)), punch = 1 - easeOut((t - a.s) / 0.3);
   ctx.save(); ctx.globalAlpha = al;
   if (a.layout === 'plein') {
     drawCover(ctx, el, 0, 0, W, H, (1 + 0.05 * ease(u)) * (1 + 0.05 * punch), false, 0.5);
+  }
+  else if (fx) {
+    // a printed photo, like the one the camera just took: a white frame (wider at the bottom), a little tilted, it drops in on the click
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
+    const sw = el.videoWidth || el.naturalWidth || 1, sh = el.videoHeight || el.naturalHeight || 1;
+    let cw = W * 0.78, ch = cw * sh / sw;
+    if (ch > H * 0.42) { ch = H * 0.42; cw = ch * sw / sh; }
+    const pad = W * 0.026, bot = W * 0.1, fw = cw + 2 * pad, fh = ch + pad + bot, cy = H * 0.37;
+    ctx.translate(W / 2, cy - H * 0.025 * punch); ctx.rotate((a.tilt || 0) + 0.06 * punch * Math.sign(a.tilt || 1)); ctx.scale(1 + 0.05 * punch, 1 + 0.05 * punch);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = W * 0.04; ctx.shadowOffsetY = W * 0.016;
+    ctx.fillStyle = '#F4F1EA'; ctx.fillRect(-fw / 2, -fh / 2, fw, fh); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(-cw / 2, -fh / 2 + pad, cw, ch); ctx.clip();
+    drawCover(ctx, el, -cw / 2, -fh / 2 + pad, cw, ch, 1 + 0.03 * ease(u), false, 0.5); ctx.restore();
   }
   else {
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(0, 0, W, H);
@@ -2406,7 +2593,8 @@ function scheduleAssets(words, total) {
   // two photos that follow each other straight: a clean cut from one to the next (no fade, one whoosh)
   res.forEach((r, k) => { const nx = res[k + 1]; if (nx && nx.s - r.e < 0.02) { r.e = nx.s; r.joinOut = nx.joinIn = true; } });
   // each photo is « taken »: the click of a camera and its flash, right on the instant it shows
-  if (S.set.sfx !== false) res.forEach(r => { r.sfx = 'shutter'; r.flash = true; });
+  // a logo lands with an impact (no camera, no flash); the printed photos lean one way then the other
+  res.forEach((r, k) => { r.tilt = (k % 2 ? 1 : -1) * 0.038; if (S.set.sfx !== false) { r.sfx = r.layout === 'logo' ? 'logo' : 'shutter'; r.flash = r.layout !== 'logo'; } });
   return res;
 }
 
@@ -2584,7 +2772,7 @@ async function analyse(onProg) {
       phase('analyse');
       const a = await decodeMono(tk.blob);
       phase(null);
-      tk.an = { dur: a.dur, segs: vad(a), ok: true, v: VAD_V };
+      tk.an = analyseSon(a);
       tk.dur = a.dur;
     } catch (e) {
       phase(null);
@@ -2618,10 +2806,16 @@ function segAt(segs, t) { let k = 0; for (let i = 0; i < segs.length; i++) if (s
 function makePlan() {
   autoTexts();
   const set = Object.assign({}, S.set), L = capLayout(set);
+  const brMax = BREATH[set.breath] === undefined ? BREATH.fortes : BREATH[set.breath];
+  let breaths = 0;
   const takes = S.takes.map((tk, k) => {
     const an = tk.an || { dur: tk.dur || 0, segs: [] };
     const words = takeWords(tk, an);
-    const keep = keepIntervals(an.segs, an.dur, set.cut);
+    // a strong breath is taken out of the speech: inside a pause it goes with the silence, between two close words it is cut alone
+    const br = brMax != null && Array.isArray(an.br) ? an.br.filter(b => b[2] <= brMax).map(b => ({ s: b[0], e: b[1] })) : [];
+    const keep0 = keepIntervals(br.length ? subtract(an.segs, br).filter(g => g.e - g.s >= 0.03) : an.segs, an.dur, set.cut);
+    breaths += br.filter(b => keep0.some(iv => b.s < iv.e - 0.05 && b.e > iv.s + 0.05)).length;
+    const keep = br.length ? subtract(keep0, br) : keep0;
     const phrases = phrasesOf(words, keep, tk, k);
     const cuts = phrases.filter(p => S.removed.has(p.id));
     return { url: tk.url, words, keep: subtract(keep, cuts), phrases, dur: an.dur };
@@ -2636,10 +2830,13 @@ function makePlan() {
     }
   }
   const W = ({ 720: 720, 540: 540 })[set.quality] || 1080;
+  const assets = scheduleAssets(words, total);
+  const sfx = set.sfx === false ? [] : assets.filter(a => a.sfx).map(a => ({ t: a.s, k: a.sfx }));
+  if (set.sfx !== false && set.fx !== false && total >= 3) sfx.unshift({ t: 0, k: 'intro' });
   return {
-    set, L, takes, segs, total, words, W, H: Math.round(W * 16 / 9),
-    caps: captionsFrom(words, L, set), zoom: motionPlan(segs, total, set.motion), assets: scheduleAssets(words, total),
-    raw: S.takes.reduce((a, tk) => a + (tk.an ? tk.an.dur : 0), 0),
+    set, L, takes, segs, total, words, W, H: Math.round(W * 16 / 9), sfx,
+    caps: captionsFrom(words, L, set), zoom: motionPlan(segs, total, set.motion), assets,
+    raw: S.takes.reduce((a, tk) => a + (tk.an ? tk.an.dur : 0), 0), breaths,
     phrases: takes.flatMap(x => x.phrases),
   };
 }
@@ -2732,13 +2929,45 @@ class Engine {
     const g = ac.createGain(); g.gain.value = 1.1; src.connect(g); g.connect(this.fx);
     src.start(Math.max(ac.currentTime, at - SHUTTER_ON));
   }
-  /* sound effects on the time line: started a little before the photo, so that each sound lands right on it */
+  /* air that moves: noise through a band that slides from f0 to f1, loudest at « peak » (0 to 1) of its length */
+  whoosh(at, dur, vol, f0, f1, peak) {
+    const ac = this.ac, src = ac.createBufferSource(); src.buffer = this.noise;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.3;
+    bp.frequency.setValueAtTime(f0, at); bp.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const g = ac.createGain(), pk = at + dur * peak;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, pk); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(bp); bp.connect(g); g.connect(this.fx);
+    src.start(at, Math.random() * 1.2); src.stop(at + dur + 0.05);
+  }
+  /* the hit of a logo: a deep blow that falls in pitch (heard on a phone too: it starts at 150 Hz), a dry click on top, a breath of air after */
+  boom(at, vol) {
+    const ac = this.ac, o = ac.createOscillator(), sh = ac.createWaveShaper(), g = ac.createGain();
+    if (!this.curve) { const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); } this.curve = c; }
+    sh.curve = this.curve;
+    o.type = 'sine'; o.frequency.setValueAtTime(150, at); o.frequency.exponentialRampToValueAtTime(46, at + 0.32);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.006); g.gain.setTargetAtTime(0.0001, at + 0.03, 0.16);
+    o.connect(sh); sh.connect(g); g.connect(this.fx); o.start(at); o.stop(at + 1.2);
+    this.burst(at, 0.55 * vol, 3000, 0.9, 0.006);
+    const src = ac.createBufferSource(); src.buffer = this.noise;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, at); lp.frequency.exponentialRampToValueAtTime(400, at + 0.5);
+    const ng = ac.createGain(); ng.gain.setValueAtTime(0.0001, at); ng.gain.exponentialRampToValueAtTime(0.5 * vol, at + 0.01); ng.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    src.connect(lp); lp.connect(ng); ng.connect(this.fx); src.start(at, Math.random() * 1.2); src.stop(at + 0.65);
+  }
+  /* each sound, its hit right on « at » */
+  sfxPlay(kind, at) {
+    const now = this.ac.currentTime;
+    if (kind === 'logo') { const wd = Math.min(0.32, at - now + 0.02); if (wd > 0.06) this.whoosh(at + 0.02 - wd, wd, 1.4, 350, 3800, 0.92); this.boom(Math.max(now, at), 0.34); return; }
+    if (kind === 'intro') { this.whoosh(Math.max(now, at), 0.42, 1.1, 5200, 450, 0.12); return; }
+    this.photoSfx(kind, at);
+  }
+  /* sound effects on the time line: started a little before the image, so that each sound lands right on it
+     (the opening one goes with the very first image) */
   sfxTick(t) {
     const p = this.p, t0 = this.lastT, ac = this.ac;
     if (!this.fx || !p || p.set.sfx === false || t0 == null || t <= t0 || t - t0 > 0.5 || !ac || ac.state !== 'running') return;
-    for (const a of p.assets) {
-      const tin = a.s - 0.3;
-      if (t0 < tin && t >= tin) this.photoSfx(a.sfx, ac.currentTime + (a.s - t));
+    for (const x of p.sfx || []) {
+      const tin = Math.max(0.0005, x.t - 0.3);
+      if (t0 < tin && t >= tin) this.sfxPlay(x.k, ac.currentTime + (x.t - t));
     }
   }
   setAudio(on) { if (!this.ac) return; this.wet.gain.value = on ? 1.6 : 0; this.dry.gain.value = on ? 0 : 1; }
@@ -3020,7 +3249,7 @@ class Engine {
     this.drew = true;
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    drawCover(ctx, el, 0, 0, W, H, zoomAt(p.zoom, t), p.set.mirror, 0.42);
+    drawCover(ctx, el, 0, 0, W, H, zoomAt(p.zoom, t) * openZoom(t, p.set), p.set.mirror, 0.42);
     applyLook(ctx, W, H, LOOKS[p.set.look] || LOOKS.aucun);
     for (const a of p.assets) {
       const on = t >= a.s && t < a.e;
@@ -3028,7 +3257,7 @@ class Engine {
         if (on && this.playing && a.el.paused) { a.el.currentTime = Math.max(0, t - a.s); a.el.play().catch(() => {}); }
         if (!on && !a.el.paused) a.el.pause();
       }
-      if (on) drawAsset(ctx, a, t, W, H);
+      if (on) drawAsset(ctx, a, t, W, H, p.set.fx !== false);
     }
     drawCaps(ctx, t, p);
     if (quiet) return;   // painted ahead into the line: its sounds go with it when it is sent
@@ -3471,9 +3700,12 @@ function viewMontage(v) {
     + '</div><p class="note">Appliqué à ton image seulement, jamais à tes photos.</p></section>'
     + '<section class="card"><div class="lbl">Montage</div>'
     + '<div class="sub" style="margin-top:0">Coupes des silences</div><div class="chips">' + chip('cut', 'aucune', 'Aucune', s.cut) + chip('cut', 'douces', 'Douces', s.cut) + chip('cut', 'normales', 'Normales', s.cut) + chip('cut', 'serrees', 'Serrées', s.cut) + '</div>'
+    + '<div class="sub">Respirations</div><div class="chips">' + chip('breath', 'garder', 'Garder', s.breath) + chip('breath', 'fortes', 'Couper les fortes', s.breath) + chip('breath', 'toutes', 'Couper toutes', s.breath) + '</div>'
+    + '<p class="note">Les grandes inspirations entre deux mots sont retirées du montage. Le début et la fin de chaque mot restent intacts.</p>'
     + '<div style="margin-top:8px">' + swRow('motion', 'Mouvements de caméra doux', 'Zooms lents, jamais moins de 5 s chacun', s.motion)
     + swRow('audio', 'Son amélioré', 'Grave coupé, voix compressée et plus présente', s.audio)
-    + swRow('sfx', 'Bruitages', 'Le clic d\'un vrai appareil photo et un flash quand une photo arrive', s.sfx !== false)
+    + swRow('sfx', 'Bruitages', 'Clic d\'appareil photo et flash sur les photos, impact sur les logos, whoosh à l\'ouverture', s.sfx !== false)
+    + swRow('fx', 'Effets visuels', 'Ouverture qui recule sur ton visage, logos qui claquent dans leur couleur, photos imprimées comme un Polaroid', s.fx !== false)
     + swRow('mirror', 'Image miroir', 'Inverse gauche et droite', s.mirror) + '</div>'
     + '<div class="sub">Qualité</div><div class="chips">' + chip('quality', '1080', '1080p (TikTok)', s.quality) + chip('quality', '720', '720p (plus rapide)', s.quality) + (s.quality === '540' ? chip('quality', '540', '540p (secours)', s.quality) : '') + '</div>'
     + '</section>';
@@ -3496,7 +3728,7 @@ function viewMontage(v) {
   v.querySelectorAll('[data-t]').forEach(inp => inp.addEventListener('change', () => {
     S.set[inp.dataset.t] = inp.checked; saveSet();
     if (inp.dataset.t === 'tics') { autoTexts(); S.plan = null; asrUI(); }
-    if (inp.dataset.t === 'sfx') S.plan = null;
+    if (inp.dataset.t === 'sfx' || inp.dataset.t === 'fx') S.plan = null;
   }));
   $('#asrretry').onclick = asrRetry;
   $('#asrstop').onclick = asrSkip;
@@ -3646,7 +3878,7 @@ function photosHTML() {
     + chip('have', 'non', 'Non', S.havePhotos === false ? 'non' : '') + chip('have', 'oui', 'Oui', S.havePhotos === true ? 'oui' : '') + '</div>';
   if (S.havePhotos === false) {
     const au = autos();
-    h += '<p class="note">L\'app cherche les photos pour toi : elle repère les personnes et les lieux dont tu parles, les identifie sur Wikidata, prend leur photo sur Wikimedia Commons (photos libres) et vérifie à l\'œil que c\'est la bonne.</p>'
+    h += '<p class="note">L\'app cherche les photos pour toi : elle repère les personnes, les clubs et les lieux dont tu parles, les identifie sur Wikidata, prend leur photo sur Wikimedia Commons (photos libres) et vérifie à l\'œil que c\'est la bonne. Pour un club, une sélection, une ligue ou une compétition, elle met son logo officiel.</p>'
       + phStatusHTML()
       + '<button type="button" class="btn ghost wide" id="phGo"' + (PH.busy ? ' disabled' : '') + '>' + (PH.busy ? 'Recherche…' : au.length ? 'Chercher d\'autres photos' : 'Chercher les photos') + '</button>';
     if (au.length) h += '<ul class="assets">' + au.map(assetLi).join('') + '</ul>'
@@ -3665,8 +3897,8 @@ function assetLi(a) {
   return '<li data-aid="' + a.id + '"><img class="thumb" alt="" src="' + (a.thumb || BLANK) + '">'
     + '<div class="a-f">' + (a.auto ? '<b>' + esc(a.sujet) + '</b>' : '')
     + '<input type="text" class="trig" placeholder="Montrer quand je dis…" value="' + esc(a.trigger) + '" aria-label="Mot déclencheur">'
-    + '<div class="chips mini">' + chip('lay:' + a.id, 'plein', 'Plein écran', a.layout) + chip('lay:' + a.id, 'carte', 'Carte', a.layout) + '</div>'
-    + (a.auto ? '<span class="small mute">' + esc(creditDe(a)) + '</span>' + (autre ? '<button type="button" class="link" data-alt>Une autre photo</button>' : '') : '')
+    + (a.logo ? '' : '<div class="chips mini">' + chip('lay:' + a.id, 'plein', 'Plein écran', a.layout) + chip('lay:' + a.id, 'carte', 'Carte', a.layout) + '</div>')
+    + (a.auto ? '<span class="small mute">' + esc(creditDe(a)) + '</span>' + (autre ? '<button type="button" class="link" data-alt>' + (a.logo ? 'Un autre logo' : 'Une autre photo') + '</button>' : '') : '')
     + '</div><button type="button" class="icon" data-adel aria-label="Retirer">✕</button></li>';
 }
 function bindPhotos() {
@@ -3703,7 +3935,7 @@ async function addAsset(f, extra) {
       img.src = src; await (img.decode ? img.decode() : once(img, 'load'));
       let el = img;
       const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight, 1));
-      if (k < 1) {
+      if (k < 1 && !a.logo) {
         const big = document.createElement('canvas'); big.width = Math.round(img.naturalWidth * k); big.height = Math.round(img.naturalHeight * k);
         big.getContext('2d').drawImage(img, 0, 0, big.width, big.height);
         const b = await new Promise(r => big.toBlob(r, 'image/jpeg', 0.9));
@@ -3712,8 +3944,14 @@ async function addAsset(f, extra) {
       }
       a.el = el; a.ok = true;
       const c = document.createElement('canvas'); c.width = 112; c.height = 112;
-      drawCover(c.getContext('2d'), el, 0, 0, 112, 112, 1, false, 0.5); a.thumb = c.toDataURL('image/jpeg', 0.7);
-      a.layout = el.naturalWidth > el.naturalHeight * 1.15 ? 'carte' : 'plein';
+      if (a.logo) {
+        const lt = teinteDe(el), cx = c.getContext('2d'); cx.fillStyle = lt.dark ? '#F7F7F5' : '#15171c'; cx.fillRect(0, 0, 112, 112);
+        drawContain(cx, el, 10, 10, 92, 92); a.thumb = c.toDataURL('image/jpeg', 0.8);
+        a.tint = lt.tint; a.dark = lt.dark; a.layout = 'logo';
+      } else {
+        drawCover(c.getContext('2d'), el, 0, 0, 112, 112, 1, false, 0.5); a.thumb = c.toDataURL('image/jpeg', 0.7);
+        a.layout = el.naturalWidth > el.naturalHeight * 1.15 ? 'carte' : 'plein';
+      }
     } else {
       const url = URL.createObjectURL(f), r = await probe(url), el = mkVid(true);
       el.loop = true; el.src = url; a.el = el; a.thumb = r.thumb; a.ok = true;
@@ -3733,17 +3971,18 @@ const PH_MAX = 14, PH_WANT = 8; // subjects looked at, photos wanted per video
 const SYS_PHOTOS = BASE_IA + `
 
 Tu choisis les photos d’un TikTok face caméra de Paolo (sport, surtout du foot). On te donne ce qu’il dit dans la vidéo. Une photo apparaît quelques secondes au moment où il prononce certains mots.
-Choisis 8 à 12 moments (au moins 8 dès qu’il cite assez de sujets ; moins seulement si le texte n’en a vraiment pas), répartis sur toute la vidéo, du début à la fin, où une photo aide à comprendre ou à reconnaître de qui ou de quoi il parle. Seulement des sujets PRÉCIS, identifiables sans erreur : une personne nommée (joueur, entraîneur, président, dirigeant, propriétaire, agent, journaliste), un stade, un bâtiment, une ville ou un pays dont il parle (une vue reconnaissable), un trophée. Pour un club, prends son stade (« Parc des Princes » quand il parle du PSG) ; pour une compétition, son trophée. Passe en revue TOUTES les personnes et tous les lieux qu’il nomme avant de choisir. Jamais une idée (« l’argent », « la pression »), un match précis, un logo, un graphique ou une capture d’écran.
+Choisis 8 à 12 moments (au moins 8 dès qu’il cite assez de sujets ; moins seulement si le texte n’en a vraiment pas), répartis sur toute la vidéo, du début à la fin, où une photo aide à comprendre ou à reconnaître de qui ou de quoi il parle. Seulement des sujets PRÉCIS, identifiables sans erreur : une personne nommée (joueur, entraîneur, président, dirigeant, propriétaire, agent, journaliste), un club, une équipe nationale, une ligue ou une compétition (Ligue 1, Premier League, Ligue des champions, Coupe du monde…), un stade, un bâtiment, une ville ou un pays dont il parle (une vue reconnaissable), un trophée. Pour un club, une équipe nationale, une ligue ou une compétition, on montre son LOGO officiel (jamais son stade à la place) : « logo » vaut true. Pour tout le reste, une photo : « logo » vaut false. Un stade seulement quand il parle du stade lui-même. Passe en revue TOUTES les personnes, tous les clubs et tous les lieux qu’il nomme avant de choisir. Jamais une idée (« l’argent », « la pression »), un match précis, un graphique ou une capture d’écran.
 Pour chaque moment :
 - « dit » : 1 à 4 mots EXACTS de son texte, recopiés tels quels, là où la photo doit apparaître (en général le nom du sujet, la première fois qu’il le cite).
-- « sujet » : le nom complet et exact (« Ousmane Dembélé », « Parc des Princes »).
+- « sujet » : le nom complet et exact (« Ousmane Dembélé », « Paris Saint-Germain », « Ligue des champions de l’UEFA »).
+- « logo » : true pour un club, une équipe nationale, une ligue ou une compétition ; false sinon.
 - « precision » : ce qui l’identifie sans confusion possible (« footballeur français, attaquant du PSG »). Seulement ce que dit le texte ou ce qui est certain.
 - « contexte » : ce que la photo doit montrer d’après le texte (« avec le maillot du PSG », « le stade vu de l’intérieur »), ou "".
 Chaque sujet une seule fois dans ta liste. Jamais deux photos dans la même phrase. S’il ne parle d’aucun sujet précis, réponds une liste vide.
-Réponds UNIQUEMENT en JSON : {"photos":[{"dit":"…","sujet":"…","precision":"…","contexte":"…"}]}`;
+Réponds UNIQUEMENT en JSON : {"photos":[{"dit":"…","sujet":"…","precision":"…","contexte":"…","logo":false}]}`;
 const SYS_SUJETS = BASE_IA + `
 
-Tu identifies des sujets sur Wikidata pour choisir leurs photos. Pour chaque sujet, on te donne ce qui l’identifie et des éléments Wikidata candidats (identifiant, nom, description). Choisis l’élément qui est EXACTEMENT ce sujet : la même personne, le même lieu. Attention aux homonymes : un autre sportif du même nom, un père et son fils, un club et son stade, une ville et son club. En cas de doute, réponds "aucun".
+Tu identifies des sujets sur Wikidata pour choisir leurs photos. Pour chaque sujet, on te donne ce qui l’identifie et des éléments Wikidata candidats (identifiant, nom, description). Choisis l’élément qui est EXACTEMENT ce sujet : la même personne, le même lieu, le même club (l’équipe première, pas sa section féminine ni ses jeunes, sauf si le texte le dit), la même compétition. Attention aux homonymes : un autre sportif du même nom, un père et son fils, un club et son stade, une ville et son club. En cas de doute, réponds "aucun".
 Réponds UNIQUEMENT en JSON : {"choix":["Q…","aucun"]}, un choix par sujet, dans l’ordre des sujets.`;
 const SYS_VOIR = BASE_IA + `
 
@@ -3753,8 +3992,12 @@ Classe celles que tu gardes, la meilleure d’abord : nette, cadrée serrée, r�
 Réponds UNIQUEMENT en JSON : {"ordre":[les numéros des photos gardées, la meilleure d’abord],"pourquoi":"une phrase"}. Si aucune ne convient : {"ordre":[],"pourquoi":"…"}.`;
 const autos = () => S.assets.filter(a => a.auto);
 const sansHtml = x => new DOMParser().parseFromString(String(x || ''), 'text/html').body.textContent.replace(/\s+/g, ' ').trim(); // inert: nothing runs, nothing loads
-const creditDe = a => 'Photo : ' + (a.credit.auteur || 'auteur inconnu') + ', ' + a.credit.licence + ', Wikimedia Commons';
-const creditsTexte = l => 'Photos (Wikimedia Commons) : ' + l.map(a => a.sujet + ', ' + (a.credit.auteur || 'auteur inconnu') + ', ' + a.credit.licence).join(' ; ');
+const creditDe = a => a.logo ? 'Logo officiel (marque de ' + a.sujet + ')' : 'Photo : ' + (a.credit.auteur || 'auteur inconnu') + ', ' + a.credit.licence + ', Wikimedia Commons';
+const creditsTexte = l => {
+  const ph = l.filter(a => !a.logo);
+  return (ph.length ? 'Photos (Wikimedia Commons) : ' + ph.map(a => a.sujet + ', ' + (a.credit.auteur || 'auteur inconnu') + ', ' + a.credit.licence).join(' ; ') : '')
+    + (l.length > ph.length ? (ph.length ? ' — ' : '') + 'Logos : propriété de leurs clubs et compétitions.' : '');
+};
 function hashTxt(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 async function wm(base, params) {
   const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 20000);
@@ -3807,7 +4050,7 @@ async function choisirPhotos(texte, say) {
   say('Je repère les personnes et les lieux dont tu parles…', 6);
   const r = await gemini(SYS_PHOTOS, 'Ce qu’il dit dans la vidéo :\n<<<\n' + texte.slice(0, 6000) + '\n>>>', v => v && Array.isArray(v.photos));
   const vus = new Set();
-  const sujets = r.photos.map(x => ({ dit: String((x && x.dit) || '').trim(), sujet: String((x && x.sujet) || '').trim(), precision: String((x && x.precision) || '').trim(), contexte: String((x && x.contexte) || '').trim() }))
+  const sujets = r.photos.map(x => ({ dit: String((x && x.dit) || '').trim(), sujet: String((x && x.sujet) || '').trim(), precision: String((x && x.precision) || '').trim(), contexte: String((x && x.contexte) || '').trim(), logo: !!(x && x.logo === true) }))
     .filter(x => x.sujet && !vus.has(x.sujet.toLowerCase()) && vus.add(x.sujet.toLowerCase()))
     .map(x => { if (!ditDans(texte, x.dit)) { const nom = x.sujet.split(/\s+/).pop(); x.dit = ditDans(texte, nom) ? nom : ''; } return x; })
     .filter(x => x.dit).slice(0, PH_MAX);
@@ -3827,14 +4070,21 @@ async function choisirPhotos(texte, say) {
     choix = sujets.map((x, i) => { const q = String(v.choix[i] || ''); return cands[i].some(c => c.id === q) ? q : 'aucun'; });
   }
   const ids = choix.filter(q => q !== 'aucun');
-  const ent = ids.length ? ((await wm(WM.wd, { action: 'wbgetentities', ids: ids.join('|'), props: 'claims' })).entities || {}) : {};
+  const ent = ids.length ? ((await wm(WM.wd, { action: 'wbgetentities', ids: ids.join('|'), props: 'claims|sitelinks' })).entities || {}) : {};
   const claim = (q, pr) => { try { return String(ent[q].claims[pr][0].mainsnak.datavalue.value || ''); } catch (e) { return ''; } };
   // 3. its photos on Commons, looked at one by one
   const items = []; let derniere = null;
   for (const [i, x] of sujets.entries()) {
-    say('Je cherche et je vérifie la photo : ' + x.sujet, 24 + 46 * i / sujets.length);
+    say((x.logo ? 'Je cherche le logo : ' : 'Je cherche et je vérifie la photo : ') + x.sujet, 24 + 46 * i / sujets.length);
     try {
       const q = choix[i];
+      // a club, a national team, a league or a competition: its official logo, never a photo of its stadium
+      if (x.logo) {
+        if (q === 'aucun') continue;
+        const l = await logosDe(ent[q]);
+        if (l.length) items.push({ dit: x.dit, sujet: x.sujet, q, logo: true, choix: l, i: 0 });
+        continue;
+      }
       let l = [];
       if (q !== 'aucun') {
         const p18 = claim(q, 'P18'), cat = claim(q, 'P373');
@@ -3870,14 +4120,47 @@ async function choisirPhotos(texte, say) {
   for (const it of items.slice()) {
     if (items.length >= PH_WANT) break;
     const nom = it.sujet.split(/\s+/).pop(), dit = matchIdx(mots, it.dit).length >= 2 ? it.dit : nom.length >= 3 && matchIdx(mots, nom).length >= 2 ? nom : '';
-    if (it.choix.length < 2 || !dit) continue;
+    if (it.logo || it.choix.length < 2 || !dit) continue;
     const tous = it.choix;
     it.choix = tous.filter((c, n) => n % 2 === 0);
     items.push({ dit, sujet: it.sujet, q: it.q, choix: tous.filter((c, n) => n % 2 === 1), i: 0, bis: true });
   }
   return items;
 }
+/* the logo of a club or a league, from its Wikidata item: the one of its English Wikipedia page (the current one, kept up to date there),
+   then the logo given by Wikidata (on Commons), then the one of its French page; only a file that is a logo (its name or an SVG) */
+const WIKI = { en: 'https://en.wikipedia.org/w/api.php', fr: 'https://fr.wikipedia.org/w/api.php', commons: WM.cm };
+const EST_LOGO = /logo|crest|badge|emblem|embl[eè]me|blason|[ée]cusson|escudo|wappen|shield|\.svg$/i;
+function meilleur(e, pr) {
+  try {
+    const l = (e.claims[pr] || []).filter(c => c.mainsnak && c.mainsnak.datavalue && c.rank !== 'deprecated');
+    const fini = c => !!(c.qualifiers && c.qualifiers.P582);
+    const c = l.find(x => x.rank === 'preferred') || l.filter(x => !fini(x)).pop() || l[l.length - 1];
+    return c ? String(c.mainsnak.datavalue.value || '') : '';
+  } catch (err) { return ''; }
+}
+async function logosDe(e) {
+  if (!e) return [];
+  const out = [], vu = new Set(), add = (w, f) => { const k = String(f || '').replace(/^(File|Fichier):/, '').replace(/_/g, ' '); if (k && EST_LOGO.test(k) && !vu.has(k.toLowerCase())) { vu.add(k.toLowerCase()); out.push(w + '|File:' + k); } };
+  const page = async (w, site) => {
+    const t = e.sitelinks && e.sitelinks[site] && e.sitelinks[site].title; if (!t) return;
+    try { const j = await wm(WIKI[w], { action: 'query', prop: 'pageimages', piprop: 'name', pilicense: 'any', titles: t, redirects: 1 }); Object.values((j.query && j.query.pages) || {}).forEach(pg => add(w, pg.pageimage)); } catch (err) { /* next source */ }
+  };
+  await page('en', 'enwiki');
+  add('commons', meilleur(e, 'P154'));
+  await page('fr', 'frwiki');
+  return out.slice(0, 3);
+}
+async function poserLogo(it) {
+  const [w, titre] = String(it.choix[it.i] || '').split('|'); if (!titre || !WIKI[w]) return null;
+  const j = await wm(WIKI[w], { action: 'query', titles: titre, prop: 'imageinfo', iiprop: 'url|size|mime', iiurlwidth: 900 });
+  const ii = Object.values((j.query && j.query.pages) || {}).map(pg => pg.imageinfo && pg.imageinfo[0]).find(Boolean);
+  if (!ii) return null;
+  return addAsset(await telecharge(ii.thumburl || ii.url), { auto: true, logo: true, layout: 'logo', sujet: it.sujet, trigger: it.dit, item: it,
+    credit: { auteur: '', licence: 'logo', url: ii.descriptionurl || '' } });
+}
 async function poserPhoto(it) {
+  if (it.logo) return poserLogo(it);
   const titre = it.choix[it.i]; if (!titre) return null;
   const [c] = await fichiers([titre], 1280);
   if (!c) return null;
@@ -3892,7 +4175,7 @@ function chercherPhotos(force) {
       if (!gemKey()) throw Object.assign(new Error('pas de clé'), { code: 'nokey' });
       const texte = photoTexte();
       if (nwords(texte) < 15) throw Object.assign(new Error('court'), { code: 'court' });
-      const k = hashTxt(texte) + '.8';
+      const k = hashTxt(texte) + '.9';
       let plan = store.get('photosAuto', null);
       if (force || !plan || plan.k !== k || !Array.isArray(plan.items)) { plan = { k, items: await choisirPhotos(texte, say) }; store.set('photosAuto', plan); }
       autos().forEach(a => { if (a.el && a.el.src && a.el.src.startsWith('blob:')) URL.revokeObjectURL(a.el.src); });
@@ -3984,7 +4267,7 @@ function viewVideo(v) {
   const cutS = Math.max(0, p.raw - p.total);
   v.innerHTML = '<div class="stage"><div class="frame" id="frame"><button type="button" class="playbtn" id="play" aria-label="Lecture">' + PLAY + '</button></div>'
     + '<div class="scrub" id="scrub"><i id="prog"></i></div>'
-    + '<div class="times"><span id="tcur">0:00</span><span>' + fmt(p.total) + (cutS >= 1 ? ' · ' + fmt(cutS) + ' de silences coupés' : '') + '</span></div></div>'
+    + '<div class="times"><span id="tcur">0:00</span><span>' + fmt(p.total) + (cutS >= 1 ? ' · ' + fmt(cutS) + ' de silences coupés' : '') + (p.breaths ? ' · ' + p.breaths + (p.breaths > 1 ? ' respirations' : ' respiration') : '') + '</span></div></div>'
     + (S.result ? resultHTML() : '')
     + '<section class="card"><div class="lbl">Couper à la main</div><p class="note" style="margin:0 0 8px">Décoche une phrase pour la retirer. Le bouton ▶ la rejoue.</p><ul class="phr">'
     + p.phrases.map(ph => {
