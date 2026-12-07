@@ -337,7 +337,7 @@ const LOOKS = {
    only a real blank goes (longer than « gap »), and only if the cut takes away at least « min »: a cut that removes a hair
    makes the face jump for nothing (the choppy look) — the breath and the short pause of the take stay, as he said it */
 const CUTS = { aucune: null, douces: { pre: 0.12, post: 0.32, gap: 0.9, min: 0.35 }, normales: { pre: 0.05, post: 0.24, gap: 0.55, min: 0.25 }, serrees: { pre: 0.03, post: 0.14, gap: 0.32, min: 0.15 } };
-const VAD_V = 4; // v3: the start of each shot found to 10 ms, right on the first sound of the word; v4: the strong breaths found too
+const VAD_V = 5; // v3: the start of each shot found to 10 ms, right on the first sound of the word; v4: the strong breaths found too; v5: a voice on one side only (USB mic) noted
 /* the breaths cut out: how far under his loudest words a breath may be (dB) and still be cut (the « strong » ones are heard clearly) */
 const BREATH = { garder: null, fortes: 30, toutes: 40 };
 const PREROLL = 0.3; // s: how long before the cut the next shot starts rolling (silent)
@@ -857,7 +857,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'25' || 0;
+const APP_V = +'26' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -1569,14 +1569,23 @@ async function decodeMono(blob) {
   try { ctx = new AC(1, 16000, 16000); } catch (e) { ctx = new AC(1, 44100, 44100); }
   const ab = await new Promise((res, rej) => { const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
   const n = ab.length, ch = ab.numberOfChannels;
+  // a mono USB mic (Rode NT-USB Mini…) often gives a stereo file with the voice on the left only: that side is the sound
+  const chE = []; for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); let e = 0; for (let i = 0; i < n; i++) e += d[i] * d[i]; chE.push(e / Math.max(1, n)); }
+  const side = chSide(chE), use = side === 'L' ? [0] : side === 'R' ? [1] : [...Array(ch).keys()];
   let out = new Float32Array(n);
-  for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ch; }
+  for (const c of use) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / use.length; }
   if (ab.sampleRate !== 16000) {
     const r = ab.sampleRate / 16000, m = Math.floor(n / r), o = new Float32Array(m);
     for (let i = 0; i < m; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let acc = 0; for (let j = a; j < b && j < n; j++) acc += out[j]; o[i] = acc / (b - a); }
     out = o;
   }
-  return { data: out, rate: 16000, dur: ab.duration };
+  return { data: out, rate: 16000, dur: ab.duration, side };
+}
+/* stereo with one side almost empty (15 dB under the other over the whole take): the voice was on that side only */
+function chSide(e) {
+  if (!e || e.length !== 2) return null;
+  const d = 10 * Math.log10((e[0] + 1e-12) / (e[1] + 1e-12));
+  return d > 15 ? 'L' : d < -15 ? 'R' : null;
 }
 function vad(a) {
   const H = 0.01, hop = Math.max(1, Math.round(a.rate * H)), n = Math.floor(a.data.length / hop);
@@ -1686,7 +1695,7 @@ function breathsOf(a) {
 function analyseSon(a) {
   let br = [];
   try { br = breathsOf(a); } catch (e) { br = []; }
-  return { dur: a.dur, segs: vad(a), br, ok: true, v: VAD_V };
+  return { dur: a.dur, segs: vad(a), br, ok: true, v: VAD_V, side: a.side || null };
 }
 function keepIntervals(segs, dur, level) {
   const p = CUTS[level];
@@ -2828,7 +2837,7 @@ function makePlan() {
     const keep = br.length ? subtract(keep0, br) : keep0;
     const phrases = phrasesOf(words, keep, tk, k);
     const cuts = phrases.filter(p => S.removed.has(p.id));
-    return { url: tk.url, words, keep: subtract(keep, cuts), phrases, dur: an.dur };
+    return { url: tk.url, words, keep: subtract(keep, cuts), phrases, dur: an.dur, side: an.side || null };
   });
   const segs = []; let t = 0;
   takes.forEach((tk, k) => tk.keep.forEach(iv => { if (iv.e - iv.s >= 0.15) { segs.push({ k, s: iv.s, e: iv.e, o: t }); t += iv.e - iv.s; } }));
@@ -2897,7 +2906,17 @@ class Engine {
     let ss = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = b0 + b1 + b2 + w * 0.1848; ss += d[i] * d[i]; }
     const k = 0.25 / Math.sqrt(ss / d.length || 1); for (let i = 0; i < d.length; i++) d[i] *= k;   // the whoosh peaks around -24 dB: heard, always under the voice
-    this.els.forEach(el => { const src = ac.createMediaElementSource(el); const g = ac.createGain(); g.gain.value = 0; src.connect(g); g.connect(bus); this.gains.push(g); });
+    // each player: the file as it is, or (voice on one side only) that side alone, sent to both ears
+    this.routes = [];
+    this.els.forEach((el, i) => {
+      const src = ac.createMediaElementSource(el), g = ac.createGain(); g.gain.value = 0;
+      const direct = ac.createGain(), sp = ac.createChannelSplitter(2), gl = ac.createGain(), gr = ac.createGain(), mono = ac.createGain();
+      mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'discrete';
+      src.connect(direct); direct.connect(g);
+      src.connect(sp); sp.connect(gl, 0); sp.connect(gr, 1); gl.connect(mono); gr.connect(mono); mono.connect(g);
+      g.connect(bus); this.gains.push(g); this.routes.push({ direct, gl, gr });
+      this.route(i, el._side);
+    });
   }
   /* the camera's click, decoded once (it is in the page: nothing to download) */
   loadShutter() {
@@ -2982,6 +3001,10 @@ class Engine {
   }
   setAudio(on) { if (!this.ac) return; this.wet.gain.value = on ? 1.6 : 0; this.dry.gain.value = on ? 0 : 1; }
   // 4 ms ramp: a cut never clicks
+  route(i, side) {
+    const r = this.routes && this.routes[i]; if (!r) return;
+    r.direct.gain.value = side ? 0 : 1; r.gl.gain.value = side === 'L' ? 1 : 0; r.gr.gain.value = side === 'R' ? 1 : 0;
+  }
   gain(i, v) { const g = this.gains[i]; if (!g) return; const now = this.ac.currentTime; g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(v, now, 0.004); }
   unlock() {
     for (const el of this.els) {
@@ -3004,6 +3027,7 @@ class Engine {
     if (!seg) return;
     const url = this.p.takes[seg.k].url;
     at = at == null ? seg.s : at;
+    el._side = this.p.takes[seg.k].side || null; this.route(this.els.indexOf(el), el._side);
     if (el._url !== url) {
       el._url = url; el.src = url;
       if (!this.playing) { el.muted = true; const pr = el.play(); if (pr) pr.then(() => { if (!(this.playing && el === this.cur)) el.pause(); }).catch(() => {}); }
