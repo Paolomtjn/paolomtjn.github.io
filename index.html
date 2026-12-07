@@ -337,8 +337,8 @@ const VAD_V = 3; // v3: the start of each shot found to 10 ms, right on the firs
 const PREROLL = 0.3; // s: how long before the cut the next shot starts rolling (silent)
 const SAFE = 0.025;
 const REC_DELAY = 0; // s: the file's sound delayed to match the images (not needed: the line of images below already puts them in step)
-const Q_DEPTH = 2; // export: images waiting in line before the clock sends them (67 ms: absorbs the irregular rhythm of the video,
-                   // and the sound, which reaches the file ~70 ms after the image is shown, lands right on it) // s: the next shot is aimed that much before its planned start, never after
+const Q_LAG = 2 / 30; // export: the file shows the video 2 images (67 ms) behind it: absorbs its irregular rhythm,
+                     // and the sound, which reaches the file ~70 ms after the image is shown, lands right on it // s: the next shot is aimed that much before its planned start, never after
 const FUNC = new Set("le la les l un une des du de d au aux et ou à a en dans sur pour par avec sans sous chez ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs que qu qui je j tu il elle on nous vous ils elles me m te t se s ne n y mais donc car si".split(' '));
 const OUT_MIMES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 const CAM_MIMES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
@@ -851,7 +851,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'19' || 0;
+const APP_V = +'20' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -2287,7 +2287,7 @@ function drawAsset(ctx, a, t, W, H) {
   }
   ctx.restore();
   // the camera's flash, right on the click: white, then the photo shows through
-  const fl = a.flash && a.layout === 'plein' ? 1 - (t - a.s) / 0.22 : 0;
+  const fl = a.flash ? 1 - (t - a.s) / 0.22 : 0;
   if (fl > 0 && fl <= 1) { ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * fl * fl).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
 }
 function matchAt(words, trigger) {
@@ -2317,7 +2317,10 @@ function matchIdx(words, trigger) {
    - names one after the other: a second pass with 0.8 s of face and 1.6 s photos, then a third where the photos follow each other
      straight, like a fast edit (1.4 s each, 3 in a row at most); the ones left are not shown
    - a photo without a word goes at the start of a sentence, as far as possible from the others */
-const SFX_CAM = ['bipclic', 'clic', 'whooshclic'], SFX_CARD = ['pop', 'bippop', 'snap'];
+/* the sound of a photo: a real camera shutter (Canon 5D Mark III, recording by polecatz, public domain CC0,
+   Wikimedia Commons « 261007 polecatz camera-canon-5d-iii.wav »), one shot of 0.22 s, mono 32 kHz; its first click 5 ms in */
+const SHUTTER_ON = 0.005;
+const SHUTTER_B64 = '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+f+//+3/EwDA/7b/+v8rABEAEQACAOr/QwBmACAADwATAA4A7//i/wgA8v+4/wAAjwBbAPj/9P/7/wkACQDg/9P/NQA9AAMAFAAVAAIAIQBMACYACQAzAGIAHQCx/7P/AQAQAAUADAD4/+r/0v/o/yAAVgA5ABoATwBiAC8A//8VAOL/vv8PADMABQDx/yUAUQA1AAsACwD//9n/9f8OAA8AIgAzADAA3f+9//P/DQAXAOf/wf/7/1oARwDx/9r/+P8wAFcAKwDs/xgASgBLABAAu//t/30AdQAAAND/AgBGAEIAAADP//P/AgAFAAsA+v/y//r/CwD6/wYA9//K//b/DwANAP3/1//8//v/yv/q/0cAXQA5ADEAQQBFACkAKAAVAND/v/8GAEIANwDy/9D/zP/O//7/FgD4/+//HwBJAFoAJwDj//3/KQANAM//+P8xAA4A6v8PADAAGgAeABoANwA7ABcAAAARAEgAOQAkAB4A9P8EACAAMQBBACkAVwBfACcAGQD7/+z/5f/3/y4APQAqAB4AKAAsACIAAgAMABwA9//v/+3/CQAlADEAVgBbAE4ATQBTAEQAEQD7/xMAEwD2/9P/8f87AEQAMAAmADEAQgAqAAIA5v/5/xAA/f/k//T/NgBfADsAJAAmADQAKwDv/wEADgDq//T/BQAbADIAPAAsABoAJAAtABQAFwAuADAANgAbAAcA/v8SAEgAJgD3/ycAMQASAB0AFwAGABAAGgARAAUABwAMADsAOQD+/+v/AQAVAA4AGQA7AFYAPQAeAB4AHAAJAAUAEwASACUAHAAfADcATABIACUALwAtABYAGQARAPv/DQA6AEMAEADu//3/HQAeAAMABwAJAA8AIgAZAPn/7f/+/yQAOAAoABsAFAAGAP//HQBBADEAAQAGACkAHwACAPr/CAAMAPD/AAAkABoAHAASAPv/GAAbABUAHwAZACQAKwAmAAkA+f8pAD0AGAD2/wsAOQA9ABkAAQAXABsAFAAMAPj//f8IACsAOQAhAAkA6f/z/xIACwAFABYAFwAjADcANAAlAB8AFwASAAoABgAVAB0AKgAkABMAIQA1ADAAFQAHAAgA+//8/wUA/P8LABsAIgAqABoAEAAKABUAIgATAAkADAATABcAGgASAAIACwAaABcAHAAjABsADwAMABIAFwAjACMAIwAoACMACADv//P/BAAPAA8AAgD9/xMAGAAHAP3/BgAVABEADwAeACAAEQD5/+v/8v8KABMAEgANABMAHwASAAcADwAbAB0AIgAUAAgAEQAHAP7//v8IAPr/6v/v/+D/5//8////BAD8//T/AgAGAPH/4//n//f////0//X/DgAYABYACwAPABoAEQAFAPL/9P8CAP7/AAD3//X/BQAMAAoA+//6//z/8f/6////+//+//b/7P/t//j/+P/6/wAA+//3//7/AQD///z/+P/y//X/AQAHAAoAAwADABUAFwAFAPv/+P/7//3//v8FAAkACgAFAAsAEQD+//n/CgALAPj/6v/p//P//f////n/+v8GAAEA+P/6/////P/7//v/AgAQAA4A///1//T///8FAAMA/P/3/wAADgAOAP7/+f/7//j/9v/7//T/6v/t//L/7//u//X/+//y/+//+f8AAP//9v/z//P/8f/u/+//9v/3//n/AgAGAP///f8BAPv/5P/a/+7//P/3//T/AAAIAAIA+v/u/+3/8v/y//P/+P/1/+7/9v/0/+3/8P/3//z/9v/z//r//P/z//D/+v8AAPv/+P/9/wUAAAD4//n/+f/7//f/9//7////AQD+/wAA/f/5//r/9//3//j/+v////b/6v/y//3//f/1//b/+f/9//z/+P/6//z//f/9//7//v/9//v/+//7//z//f/7//b/8f/0//n/+f/4//n/+v/4//v////8//n/+/8AAP3/9//4//j//P8BAPz/9//4//z/+v/3//j/+v/6//v//f/7//v//v/9//n/+P/5//z/+//6//v//f8AAP7/+v/6//7/AwAAAP3/+//7//r/+//9//v/9v/3//7/AgD+//3/AgADAAEA//8BAP3/+v/7//7//v/9//3///8AAAAA///+////AQABAP7/+//+/wEAAAD9//3/AQABAP7//v///wEAAgABAAEAAQAAAAAA///9//3/////////AQACAAAAAQAAAAAAAQABAAAAAAAAAAEAAQAAAAAAAAAAAAEAAAD/////AAABAAAAAAAAAAAAAAAAAAEAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
 const PH_RULE = { head: 1.2, tail: 2, min: 2.2, max: 4, dflt: 3, gap: 2, lead: 0.04, late: 2.5, inSent: 1, tight: { gap: 0.8, min: 1.6 }, chain: { gap: 0, min: 1.4, run: 3 } };
 function scheduleAssets(words, total) {
   if (!S.photosOn || S.havePhotos == null) return [];
@@ -2402,15 +2405,8 @@ function scheduleAssets(words, total) {
   res.sort((p, q) => p.s - q.s);
   // two photos that follow each other straight: a clean cut from one to the next (no fade, one whoosh)
   res.forEach((r, k) => { const nx = res[k + 1]; if (nx && nx.s - r.e < 0.02) { r.e = nx.s; r.joinOut = nx.joinIn = true; } });
-  // its sound: a camera for a full-screen photo (bip bip and the click, with a flash), a pop for a card; never the same twice in a row
-  if (S.set.sfx !== false) {
-    let prev = '', nCam = 0, nCard = 0;
-    res.forEach(r => {
-      const cam = r.layout === 'plein', L = cam ? SFX_CAM : SFX_CARD, n = cam ? nCam++ : nCard++;
-      let k = L[n % L.length]; if (k === prev) k = L[(n + 1) % L.length];
-      r.sfx = k; r.flash = cam; prev = k;
-    });
-  }
+  // each photo is « taken »: the click of a camera and its flash, right on the instant it shows
+  if (S.set.sfx !== false) res.forEach(r => { r.sfx = 'shutter'; r.flash = true; });
   return res;
 }
 
@@ -2686,6 +2682,7 @@ class Engine {
     this.recDelay = ac.createDelay(1); this.recDelay.delayTime.value = 0; lim.connect(this.recDelay); if (this.dest) this.recDelay.connect(this.dest);
     // sound effects: their own level, straight to the limiter (the voice compressor never pumps on them)
     this.fx = ac.createGain(); this.fx.gain.value = 1; this.fx.connect(lim);
+    this.loadShutter();
     const nb = this.noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = nb.getChannelData(0);
     let b0 = 0, b1 = 0, b2 = 0;   // pink noise: softer than white, like air
     let ss = 0;
@@ -2693,22 +2690,20 @@ class Engine {
     const k = 0.25 / Math.sqrt(ss / d.length || 1); for (let i = 0; i < d.length; i++) d[i] *= k;   // the whoosh peaks around -24 dB: heard, always under the voice
     this.els.forEach(el => { const src = ac.createMediaElementSource(el); const g = ac.createGain(); g.gain.value = 0; src.connect(g); g.connect(bus); this.gains.push(g); });
   }
-  /* a whoosh that peaks « rise » seconds from now: rising when a photo comes in, falling (and softer) when it leaves */
-  whoosh(vol, rise, up) {
-    const ac = this.ac; if (!ac || !this.noise || ac.state !== 'running') return;
-    const now = ac.currentTime + 0.005, r = clamp(rise, 0.08, 0.35), tail = up ? 0.11 : 0.08, dur = r + tail * 5;
-    const src = ac.createBufferSource(); src.buffer = this.noise;
-    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
-    bp.frequency.setValueAtTime(up ? 400 : 3000, now); bp.frequency.exponentialRampToValueAtTime(up ? 3200 : 600, now + r); bp.frequency.setTargetAtTime(up ? 1200 : 300, now + r, tail);
-    // a swell that peaks on the photo, then a short tail
-    const g = ac.createGain(); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * 0.35, now + r * 0.6); g.gain.linearRampToValueAtTime(vol, now + r); g.gain.setTargetAtTime(0, now + r, tail);
-    src.connect(bp); bp.connect(g);
-    let last = g;
-    if (ac.createStereoPanner) { const pn = ac.createStereoPanner(); pn.pan.setValueAtTime(up ? -0.4 : 0.4, now); pn.pan.linearRampToValueAtTime(up ? 0.4 : -0.4, now + dur); g.connect(pn); last = pn; }
-    last.connect(this.fx);
-    src.start(now, Math.random() * 1.2); src.stop(now + dur + 0.05);
+  /* the camera's click, decoded once (it is in the page: nothing to download) */
+  loadShutter() {
+    if (this.shutterP || !this.ac) return this.shutterP;
+    this.shutterP = new Promise(res => {
+      const ok = b => { this.shutterBuf = b || null; res(b || null); };
+      try {
+        const bin = atob(SHUTTER_B64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        const pr = this.ac.decodeAudioData(u.buffer, ok, () => ok(null));
+        if (pr && pr.then) pr.then(ok, () => ok(null));
+      } catch (e) { ok(null); }
+    });
+    return this.shutterP;
   }
-  /* the sounds of a camera, made here (nothing to download): a short burst of filtered noise for the clicks, a pure tone for the beeps */
+  /* made here if the recording could not be read: a short burst of filtered noise for each click, a low thump */
   burst(at, vol, f, q, dec) {
     const ac = this.ac, src = ac.createBufferSource(); src.buffer = this.noise;
     const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
@@ -2716,31 +2711,24 @@ class Engine {
     src.connect(bp); bp.connect(g); g.connect(this.fx);
     src.start(at, Math.random() * 1.5); src.stop(at + dec * 8 + 0.03);
   }
-  tone(at, vol, f0, f1, dur, type) {
-    const ac = this.ac, o = ac.createOscillator(); o.type = type || 'sine';
+  tone(at, vol, f0, f1, dur) {
+    const ac = this.ac, o = ac.createOscillator();
     o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + dur);
     const g = ac.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.004);
     g.gain.setValueAtTime(vol, at + Math.max(0.005, dur - 0.015)); g.gain.linearRampToValueAtTime(0, at + dur);
     o.connect(g); g.connect(this.fx); o.start(at); o.stop(at + dur + 0.02);
   }
-  bip(at) { this.tone(at, 0.07, 2700, 2700, 0.045, 'triangle'); }   // the focus beep
-  clic(at, v) {   // the shutter: the blade (crisp), then the mirror coming back (duller), each with a small thump
+  clic(at, v) {
     this.burst(at, 1 * v, 4200, 1.1, 0.005); this.tone(at, 0.14 * v, 170, 70, 0.05);
     this.burst(at + 0.07, 0.75 * v, 2400, 1, 0.011); this.tone(at + 0.07, 0.1 * v, 140, 60, 0.06);
   }
-  pop(at, v) { this.tone(at, 0.12 * v, 1150, 260, 0.075); this.burst(at, 0.5 * v, 1900, 0.8, 0.004); }
-  snap(at, v) { this.burst(at, 1.6 * v, 5200, 0.9, 0.004); this.burst(at + 0.028, 1.2 * v, 2300, 0.9, 0.009); }
-  /* the sound of a photo, right on the instant it shows (the beeps come just before, like a camera that focuses) */
-  photoSfx(kind, at, rise) {
-    switch (kind) {
-      case 'bipclic': this.bip(at - 0.2); this.bip(at - 0.11); this.clic(at, 1); break;
-      case 'clic': this.clic(at, 1); break;
-      case 'whooshclic': this.whoosh(0.55, rise, true); this.clic(at, 0.8); break;
-      case 'pop': this.pop(at, 1); break;
-      case 'bippop': this.bip(at - 0.2); this.bip(at - 0.11); this.pop(at, 0.9); break;
-      case 'snap': this.snap(at, 1); break;
-      default: this.whoosh(0.9, rise, true);
-    }
+  /* the sound of a photo, its first click right on the instant it shows (a hair of pitch from one to the next: a real camera) */
+  photoSfx(kind, at) {
+    const ac = this.ac, b = this.shutterBuf;
+    if (!b) { this.clic(at, 1); return; }
+    const src = ac.createBufferSource(); src.buffer = b; src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    const g = ac.createGain(); g.gain.value = 1.1; src.connect(g); g.connect(this.fx);
+    src.start(Math.max(ac.currentTime, at - SHUTTER_ON));
   }
   /* sound effects on the time line: started a little before the photo, so that each sound lands right on it */
   sfxTick(t) {
@@ -2748,7 +2736,7 @@ class Engine {
     if (!this.fx || !p || p.set.sfx === false || t0 == null || t <= t0 || t - t0 > 0.5 || !ac || ac.state !== 'running') return;
     for (const a of p.assets) {
       const tin = a.s - 0.3;
-      if (t0 < tin && t >= tin) this.photoSfx(a.sfx, ac.currentTime + (a.s - t), a.s - t);
+      if (t0 < tin && t >= tin) this.photoSfx(a.sfx, ac.currentTime + (a.s - t));
     }
   }
   setAudio(on) { if (!this.ac) return; this.wet.gain.value = on ? 1.6 : 0; this.dry.gain.value = on ? 0 : 1; }
@@ -2791,6 +2779,7 @@ class Engine {
     from = from == null ? this.t : from;
     if (from >= p.total - 0.05) from = 0;
     const k = segAt(p.segs, from), seg = p.segs[k], el = this.els[k % 2];
+    if (this.q) this.qClear();   // export: after a hold, nothing from before
     this.playing = true; this.k = k; this.cur = el;
     await this.seekEl(el, k, seg.s + (from - seg.o));
     if (!this.playing) return;
@@ -2798,9 +2787,10 @@ class Engine {
     this.pre = null;
     this.ready[1 - (k % 2)] = this.seekEl(this.els[1 - (k % 2)], k + 1, this.preAt(k + 1));
     this.ready[k % 2] = null;
-    el.muted = false;
+    el.muted = false; el._off = el._pm = el._dt = null;
     try { await el.play(); } catch (e) { this.playing = false; throw e; }
     await firstFrame(el);
+    if (this.q) this.lastVF = performance.now();   // export: the first images go through the line too (no jump at the start)
     this.loop();
   }
   loop() {
@@ -2817,7 +2807,7 @@ class Engine {
       const k = this.k + 1, nx = this.els[k % 2], g = p.segs[k];
       // aim a hair before the word (SAFE): a cut that comes 1 frame early shows a breath, one that comes late eats the first sound
       if (nx._k === k && !nx.seeking && nx.readyState >= 2 && Math.abs(nx.currentTime - this.preAt(k)) < 0.05 && left <= g.s - SAFE - nx.currentTime + this.lat) {
-        this.pre = { k, el: nx }; nx.muted = true; // muted while it rolls: iOS lets two videos play at once only like that
+        this.pre = { k, el: nx }; nx.muted = true; nx._off = nx._pm = nx._dt = null; // muted while it rolls: iOS lets two videos play at once only like that
         const pr = nx.play(); if (pr) pr.catch(() => { if (this.pre && this.pre.el === nx) this.pre = null; });
       }
     }
@@ -2825,53 +2815,94 @@ class Engine {
     const t = seg.o + Math.max(0, el.currentTime - seg.s);
     if (this.cap) {
       if (!this.capDue(ts)) return;
-      // one image of the line goes out at each beat of the clock, in order (painted as the video showed them)
-      if (this.q && (this.q.length || performance.now() - this.lastVF < 70)) { this.pop(); return; }
-      // no image from the video for a while (stalled, or the browser does not tell): painted from the clock
+      // at each beat of the clock, the image of the video for that instant (painted as the video showed them)
+      if (this.q && (this.q.length || performance.now() - this.lastVF < 150)) { this.pop(ts || performance.now()); return; }
+      // no image from the video for a while (stalled, or the browser does not tell): painted from the clock, and the line
+      // starts again after it (never an image from before)
       this.t = t; this.draw(t); this.send(); this.onTime && this.onTime(t);
+      if (this.q) { this.qClear(); this.shownR = (ts || performance.now()) / 1000; }
       return;
     }
     this.t = t; this.draw(t); this.onTime && this.onTime(t);
   }
   send() { if (this.cap && this.cap.tr) this.cap.tr.requestFrame(); }
-  /* export: each image of the take is painted (subtitles, photos, zoom at ITS time) the moment the browser shows it, into a short line;
-     a steady clock sends one every 1/30 s, always the oldest of the line: every image once, in order, never one from before,
-     at regular times (TikTok then shows each one once). A take filmed at 60 images/s gives one in two: the phone paints only what
-     goes in the file. */
+  /* export: each image of the take is painted (subtitles, photos, zoom at ITS time) the moment the browser shows it, into a short line,
+     with the moment the take shows it. Each one goes into the file 2 images (67 ms) after that moment, at the beat of a steady
+     clock (every 1/30 s): the sound reaches the file about that much later too, so they stay together. A take at 30 images/s gives
+     each image once, at 24 or 25 some come twice, evenly (as it should), at 60 one in two (only those are painted). Never an image
+     from before, and the cuts change nothing: the next take is timed by its own images, not by where it says it is. */
   qOn() {
     const p = this.p;
-    this.q = []; this.primed = false; this.lastMT = null; this.lastVF = 0;
-    this.free = Array.from({ length: Q_DEPTH + 4 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x }; });
+    this.q = []; this.lastMT = null; this.lastVF = 0; this.shownR = -Infinity;
+    this.st = { fresh: 0, d: [] };
+    this.free = Array.from({ length: 8 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x }; });
     for (const el of this.els) {
       if (el._watch) continue;
       el._watch = true;
-      const f = (now, md) => { this.onVideoFrame(el, md.mediaTime); el.requestVideoFrameCallback(f); };
+      // presentationTime: when the screen took the image (steady even when the page is busy and tells it late)
+      const f = (now, md) => { this.onVideoFrame(el, md.mediaTime, md.presentationTime || now); el.requestVideoFrameCallback(f); };
       el.requestVideoFrameCallback(f);
     }
   }
-  qClear() { if (this.q) { this.q.forEach(it => this.free.push(it.slot)); this.q.length = 0; this.primed = false; } }
+  qClear() { if (this.q) { this.q.forEach(it => this.free.push(it.slot)); this.q.length = 0; } }
   qOff() { if (!this.q) return; this.qClear(); this.free.forEach(sl => { sl.c.width = sl.c.height = 1; }); this.q = null; this.free = null; }
-  onVideoFrame(el, mt) {
+  onVideoFrame(el, mt, now) {
+    if (!this.q) return;
+    // when this video shows its images, in the page's time: on time or a little late, so the earliest one is right; if they
+    // all come later for good (the video stalled or jumped), counted again after 3 images
+    const o = now / 1000 - mt;
+    if (el._off == null || o < el._off) { el._off = o; el._far = 0; }
+    else if (o - el._off > 0.05) { if (++el._far >= 3) { el._off = o; el._far = 0; } }
+    else { el._off += Math.min(0.0005, o - el._off); el._far = 0; }
+    el._last = { mt, r: mt + el._off };
+    // how often this video shows images (the shortest gap seen: one the browser did not tell makes a longer one)
+    const d = el._pm == null ? 0 : mt - el._pm; el._pm = mt;
+    if (d > 0.002 && d < 0.2) el._dt = el._dt == null ? d : Math.min(d, el._dt + 0.0005);
     const p = this.p;
-    if (!this.q || !this.playing || this.switching || !p || el !== this.cur) return;
+    if (!this.playing || this.switching || !p || el !== this.cur) return;
     const seg = p.segs[this.k];
     if (!seg || el._k !== this.k || mt >= seg.e) return;
-    if (this.lastMT != null && mt < this.lastMT + 0.7 / 30) return;   // the image just before (or one of a 60 images/s take): skipped
-    this.lastMT = mt; this.lastVF = performance.now();
-    const slot = this.free.pop() || this.q.shift().slot;   // no room left: the oldest one waiting gives its place
-    const t = seg.o + Math.max(0, mt - seg.s);
+    let snap = 0;
+    if (el._dt != null && el._dt < 0.7 / 30) {
+      // a take at 50-60 images/s: one image in two, always the same half (counted from the last one kept: taking the other half
+      // would put the images between two beats, where they wobble); the half is chosen at the start of the part, the one nearest
+      // the beats of the clock. The one of the half not told (the phone was busy): its neighbour takes its place, on its beat
+      if (this.lastMT == null || mt <= this.lastMT) {
+        if (this.cap && this.cap.next != null) {
+          const step = 1000 / 30, x = (mt + el._off + Q_LAG) * 1000 - this.cap.next, ph = ((x % step) + step * 1.5) % step - step / 2;
+          if (Math.abs(ph) > step / 4) return;
+        }
+      } else {
+        const n = Math.round((mt - this.lastMT) / el._dt);
+        if (n % 2) { if (n < 3) return; snap = el._dt; }
+      }
+    } else if (this.lastMT != null && mt > this.lastMT && mt < this.lastMT + 0.7 / 30) return;   // one of a 60 images/s take: one in two
+    if (this.lastMT != null && mt > this.lastMT && this.st.d.length < 900) this.st.d.push(mt - this.lastMT);
+    this.lastMT = mt - snap; this.lastVF = performance.now();
+    const t = seg.o + Math.max(0, mt - seg.s), r = mt - snap + el._off;
+    if (r <= (this.q.length ? this.q[this.q.length - 1].r : this.shownR) + 0.001) return;   // never one from before
+    const slot = this.free.pop() || (this.q.length ? this.q.shift().slot : null);   // no room left: the oldest one waiting gives its place
+    if (!slot) return;
     this.draw(t, el, slot.x, true);
-    this.q.push({ slot, t });
+    this.q.push({ slot, t, r });
   }
-  pop() {
-    const q = this.q;
-    if (!this.primed) { if (q.length < Q_DEPTH) { this.send(); return; } this.primed = true; }   // the line fills up first
-    while (q.length > Q_DEPTH + 2) this.free.push(q.shift().slot);   // the take ran a hair faster than the clock: the oldest goes
-    const it = q.shift();
-    if (!it) { this.primed = false; this.send(); return; }   // none ready: the same image once more, and the line fills up again
-    this.ctx.globalAlpha = 1; this.ctx.globalCompositeOperation = 'source-over';
-    this.ctx.drawImage(it.slot.c, 0, 0); this.free.push(it.slot); this.send();
-    this.t = it.t; this.sfxTick(it.t); this.lastT = it.t; this.onTime && this.onTime(it.t);
+  /* at each beat: the next image of the line, if its moment has come (give or take half an image: a beat a little late or an
+     image a little irregular changes nothing, each one goes once, in order); one skipped only if the line fell more than half an
+     image behind (the phone stalled) */
+  pop(now) {
+    const q = this.q, F = 1 / 30, at = now / 1000 - Q_LAG;
+    while (q.length > 1 && q[1].r <= at - 0.5 * F) this.free.push(q.shift().slot);
+    // the image right after the one shown, one beat later (a take at 30 images/s): it goes now even if a hair early, so an image
+    // that falls on the edge of a beat does not wobble from one beat to the next (shown twice, then late)
+    const sl = q.length && Math.abs(q[0].r - this.shownR - F) < 0.004 ? 0.25 * F : 0;
+    const it = q.length && q[0].r <= at + 0.5 * F + sl ? q.shift() : null;
+    if (it && it.r > this.shownR) {
+      this.ctx.globalAlpha = 1; this.ctx.globalCompositeOperation = 'source-over';
+      this.ctx.drawImage(it.slot.c, 0, 0); this.shownR = it.r; this.st.fresh++;
+      this.t = it.t; this.sfxTick(it.t); this.lastT = it.t; this.onTime && this.onTime(it.t);
+    }
+    if (it) this.free.push(it.slot);
+    this.send();   // nothing new for this instant (a take under 30 images/s): the same image once more
   }
   /* export: an image every 1/30 s on a steady clock (the frames of the screen), painted then sent at once:
      the file gets regular images (a player at 30 images/s shows each one once), and the canvas is painted half as often */
@@ -2891,6 +2922,11 @@ class Engine {
     this.lat = clamp(this.lat + (g.s - SAFE - el.currentTime) * 0.5, 0, 0.25); // early or late this time: corrected for the next cut
     this.k = k; this.cur = el;
     if (!this.cap) { const t = g.o + Math.max(0, el.currentTime - g.s); this.t = t; this.draw(t); this.onTime && this.onTime(t); }
+    // export: the image the next take showed last opens its part (the browser told it just before the cut, so it was left out)
+    const lf = el._last, q = this.q;
+    if (q && lf && this.free.length && lf.mt >= g.s - 0.05 && lf.r > (q.length ? q[q.length - 1].r : this.shownR) + 0.001) {
+      const slot = this.free.pop(), t = g.o + Math.max(0, lf.mt - g.s); this.draw(t, el, slot.x, true); q.push({ slot, t, r: lf.r });
+    }
     this.lastMT = null;
     if (k + 1 < p.segs.length) this.ready[(k + 1) % 2] = this.seekEl(this.els[(k + 1) % 2], k + 1, this.preAt(k + 1));
   }
@@ -2909,12 +2945,12 @@ class Engine {
     await this.ready[k % 2];
     if (el._k !== k || Math.abs(el.currentTime - p.segs[k].s) > 0.06) await this.seekEl(el, k);
     if (!this.playing) { this.switching = false; return; }
-    this.k = k; this.cur = el; this.gain(k % 2, 1); el.muted = false;
+    this.k = k; this.cur = el; this.gain(k % 2, 1); el.muted = false; el._off = el._pm = el._dt = null;
     try { await el.play(); } catch (e) { /* retried by next tick */ }
     await firstFrame(el);
     const seg = p.segs[k];
     this.t = seg.o + Math.max(0, el.currentTime - seg.s); this.draw(this.t);
-    if (this.cap) { this.qClear(); this.send(); this.cap.next = null; this.lastMT = null; this.lastVF = performance.now(); }
+    if (this.cap) { if (this.q) { this.qClear(); this.shownR = performance.now() / 1000; } this.send(); this.cap.next = null; this.lastMT = null; this.lastVF = performance.now(); }
     if (this.rec && this.rec.state === 'paused' && !this.held) { try { this.rec.resume(); } catch (e) { /* ignore */ } }
     this.ready[(k + 1) % 2] = this.seekEl(this.els[(k + 1) % 2], k + 1, this.preAt(k + 1));
     this.switching = false;
@@ -3009,7 +3045,12 @@ class Engine {
     try { await this.play(0); await ended; }
     catch (e) { this.cap = null; this.qOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; try { rec.stop(); } catch (x) { /* ignore */ } this.rec = null; this.onTime = prevOnTime; vt.forEach(tr => tr.stop()); throw e; }
     // the last images of the line, then the end of the sound, before the recorder stops
-    if (this.q) { this.primed = true; const end = performance.now() + 250; await new Promise(r => { const f = ts => { if (this.capDue(ts) && this.q.length) this.pop(); if (this.q.length && performance.now() < end) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); }
+    if (this.q) { const end = performance.now() + 300; await new Promise(r => { const f = ts => { if (this.capDue(ts) && this.q.length) this.pop(ts); if (this.q.length && performance.now() < end) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); }
+    // how it went: images of the take that made it into the file, for what the take had (at most 30 a second)
+    if (this.st) {
+      const d = this.st.d.slice().sort((a, b) => a - b), med = d.length ? d[d.length >> 1] : 1 / 30, src = Math.min(30, 1 / Math.max(med, 1 / 60));
+      this.stats = { src, fps: this.st.fresh / Math.max(1, p.total), ratio: this.st.fresh / Math.max(1, p.total * src) };
+    } else this.stats = null;
     await sleep(150);
     rec.stop(); await stopped;
     this.rec = null; this.cap = null; this.qOff(); if (this.recDelay) this.recDelay.delayTime.value = 0; this.onTime = prevOnTime;
@@ -3221,7 +3262,7 @@ async function tryLive() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return;
   try {
     const st = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
       audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: true },
     });
     if (S.step !== 'filmer') { st.getTracks().forEach(t => t.stop()); S.liveTried = false; return; }
@@ -3393,7 +3434,7 @@ function viewMontage(v) {
     + '<div class="sub" style="margin-top:0">Coupes des silences</div><div class="chips">' + chip('cut', 'aucune', 'Aucune', s.cut) + chip('cut', 'douces', 'Douces', s.cut) + chip('cut', 'normales', 'Normales', s.cut) + chip('cut', 'serrees', 'Serrées', s.cut) + '</div>'
     + '<div style="margin-top:8px">' + swRow('motion', 'Mouvements de caméra doux', 'Zooms lents, jamais moins de 5 s chacun', s.motion)
     + swRow('audio', 'Son amélioré', 'Grave coupé, voix compressée et plus présente', s.audio)
-    + swRow('sfx', 'Bruitages', 'Un bruit d\'appareil photo quand une photo arrive (bip bip et clic, pop, flash), jamais deux fois le même de suite', s.sfx !== false)
+    + swRow('sfx', 'Bruitages', 'Le clic d\'un vrai appareil photo et un flash quand une photo arrive', s.sfx !== false)
     + swRow('mirror', 'Image miroir', 'Inverse gauche et droite', s.mirror) + '</div>'
     + '<div class="sub">Qualité</div><div class="chips">' + chip('quality', '1080', '1080p (TikTok)', s.quality) + chip('quality', '720', '720p (plus rapide)', s.quality) + (s.quality === '540' ? chip('quality', '540', '540p (secours)', s.quality) : '') + '</div>'
     + '</section>';
@@ -3981,7 +4022,7 @@ async function exportNow() {
   const en = getEngine(), p = S.plan;
   if (!en.cv.captureStream || !window.MediaRecorder) { toast('Ce navigateur ne sait pas créer de vidéo. Mets à jour ton téléphone.', 4000); return; }
   en.pause();
-  if (p.W >= 1080 && en.bench() > 24) { en.resize(720); toast('Ton téléphone est un peu juste en 1080p : export en 720p pour rester fluide.', 4500); }
+  if (p.W >= 1080 && en.bench() > 18) { en.resize(720); toast('Ton téléphone est un peu juste en 1080p : export en 720p pour rester fluide.', 4500); }
   const frame = $('#frame'), ov = document.createElement('div');
   ov.className = 'over'; ov.innerHTML = '<div class="pct" id="pct">0 %</div><div class="pbar"><i id="pbar"></i></div><p id="omsg">Montage en cours. Garde l\'écran allumé et reste sur cette page.</p><button type="button" class="btn ghost" id="cancel">Annuler</button>';
   frame.appendChild(ov); $('#play').hidden = true; setBar('Création de la vidéo…', null, true);
@@ -3993,6 +4034,11 @@ async function exportNow() {
     blob = await en.exportVideo(f => { const pc = Math.min(99, Math.floor(f * 100)); const a = $('#pct'), b = $('#pbar'); if (a) a.textContent = pc + ' %'; if (b) b.style.width = pc + '%'; });
   } catch (e) { toast('La création a échoué sur ce téléphone.', 4000); }
   phase(null);
+  // the take's images that made it into the file: too few in 1080p, and the next ones are made in 720p (seen in the settings)
+  if (blob && en.stats && en.p.W >= 1080 && en.stats.ratio < 0.85 && S.set.quality === '1080') {
+    S.set.quality = '720'; saveSet();
+    setTimeout(() => toast('Ton téléphone a sauté des images en 1080p : les prochaines vidéos seront en 720p, plus fluides (modifiable dans les réglages).', 5000), 1200);
+  }
   try { if (wake) await wake.release(); } catch (e) { /* ignore */ }
   wake = null;
   if (blob && blob.size > 1000) {
