@@ -851,7 +851,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'21' || 0;
+const APP_V = +'22' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -2659,6 +2659,8 @@ class Engine {
     this.k = 0; this.t = 0; this.playing = false; this.switching = false; this.drew = false;
     this.ac = null; this.rec = null; this.onTime = null; this.onEnd = null;
     this.pre = null; this.lat = 0.04; // the next shot rolling (silent) before the cut; how late a video starts after play()
+    this.rate = new Map(); // how often each take shows images (s), counted while it plays
+    this.vfc = !!(window.HTMLVideoElement && HTMLVideoElement.prototype.requestVideoFrameCallback); this.vfNew = false; this.drawAt = 0;
   }
   /* the next shot waits a little before its first word: it starts playing there, silent, just before the cut */
   preAt(k) { const g = this.p && this.p.segs[k]; return g ? Math.max(0, g.s - PREROLL) : 0; }
@@ -2772,7 +2774,7 @@ class Engine {
     if (Math.abs(el.currentTime - at) > 0.02) { el.currentTime = at; await once(el, 'seeked', 4000); }
   }
   async play(from) {
-    this.ensureAudio(); this.unlock();
+    this.ensureAudio(); this.unlock(); this.watch();
     if (this.ac) { this.ac.resume().catch(() => {}); this.setAudio(this.p.set.audio); }
     const p = this.p;
     if (!p.segs.length) return;
@@ -2823,6 +2825,10 @@ class Engine {
       if (this.q) { this.qClear(); this.shownR = (ts || performance.now()) / 1000; }
       return;
     }
+    // preview: painted when the take shows a new image, not at every frame of the screen (half the work: the phone keeps up and
+    // each image of the take stays on screen as long as the next); without news for 45 ms (a still, a stall), painted anyway
+    if (this.vfc && !this.vfNew && ts && ts - this.drawAt < 45) return;
+    this.vfNew = false; this.drawAt = ts || performance.now();
     this.t = t; this.draw(t); this.onTime && this.onTime(t);
   }
   send() { if (this.cap && this.cap.tr) this.cap.tr.requestFrame(); }
@@ -2833,14 +2839,19 @@ class Engine {
      from before, and the cuts change nothing: the next take is timed by its own images, not by where it says it is. */
   qOn() {
     const p = this.p;
-    this.q = []; this.lastMT = null; this.lastVF = 0; this.shownR = -Infinity;
-    this.st = { fresh: 0, d: [], cb: 0, minDt: 1, drawMs: 0, drawN: 0 };
+    this.q = []; this.lastMT = null; this.lastR = null; this.lastVF = 0; this.shownR = -Infinity;
+    this.st = { fresh: 0, d: [], dts: [], cb: 0, minDt: 1, drawMs: 0, drawN: 0 };
     this.free = Array.from({ length: 8 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x }; });
+    this.watch();
+  }
+  /* each new image of the two videos: into the export line, and for the preview (painted only then) */
+  watch() {
+    if (!this.vfc) return;
     for (const el of this.els) {
       if (el._watch) continue;
       el._watch = true;
       // presentationTime: when the screen took the image (steady even when the page is busy and tells it late)
-      const f = (now, md) => { this.onVideoFrame(el, md.mediaTime, md.presentationTime || now); el.requestVideoFrameCallback(f); };
+      const f = (now, md) => { if (el === this.cur) this.vfNew = true; this.onVideoFrame(el, md.mediaTime, md.presentationTime || now); el.requestVideoFrameCallback(f); };
       el.requestVideoFrameCallback(f);
     }
   }
@@ -2855,16 +2866,29 @@ class Engine {
     else if (o - el._off > 0.05) { if (++el._far >= 3) { el._off = o; el._far = 0; } }
     else { el._off += Math.min(0.0005, o - el._off); el._far = 0; }
     el._last = { mt, r: mt + el._off };
-    // how often this video shows images (the shortest gap seen: one the browser did not tell makes a longer one)
+    // how often this video shows images, from its last 12 gaps: the iPhone tells each image on the beat of the screen, often
+    // 1/60 s early or late, so one gap alone says nothing (a take at 30 looked like one at 60, and one image in two was thrown
+    // away). The usual gap, then each gap counted as the number of images it holds: one the browser did not tell counts as two
     const d = el._pm == null ? 0 : mt - el._pm; el._pm = mt;
-    if (d > 0.002 && d < 0.2) el._dt = el._dt == null ? d : Math.min(d, el._dt + 0.0005);
+    const h = el._h || (el._h = []);
+    if (d > 0.002 && d < 0.1) { h.push(d); if (h.length > 12) h.shift(); } else h.length = 0;
+    if (h.length >= 6) {
+      const med = h.slice().sort((a, b) => a - b)[h.length >> 1];
+      let n = 0; for (const g of h) n += Math.max(1, Math.floor(g / med + 0.35));
+      el._dt = h.reduce((a, g) => a + g, 0) / n;
+    }
     const p = this.p;
     if (!this.playing || this.switching || !p || el !== this.cur) return;
     const seg = p.segs[this.k];
     if (!seg || el._k !== this.k || mt >= seg.e) return;
+    // the rhythm of this take, kept from one part to the next (a part starts before its own count is ready)
+    const url = p.takes[seg.k].url;
+    if (h.length >= 6) this.rate.set(url, el._dt);
+    const dt = this.rate.get(url) || 1 / 30;
     this.st.cb++; if (d > 0.002 && d < this.st.minDt) this.st.minDt = d;
+    if (h.length >= 6 && this.st.dts.length < 900) this.st.dts.push(dt);
     let snap = 0;
-    if (el._dt != null && el._dt < 0.7 / 30) {
+    if (dt < 0.75 / 30) {
       // a take at 50-60 images/s: one image in two, always the same half (counted from the last one kept: taking the other half
       // would put the images between two beats, where they wobble); the half is chosen at the start of the part, the one nearest
       // the beats of the clock. The one of the half not told (the phone was busy): its neighbour takes its place, on its beat
@@ -2874,13 +2898,21 @@ class Engine {
           if (Math.abs(ph) > step / 4) return;
         }
       } else {
-        const n = Math.round((mt - this.lastMT) / el._dt);
-        if (n % 2) { if (n < 3) return; snap = el._dt; }
+        const n = Math.round((mt - this.lastMT) / dt);
+        if (n % 2) { if (n < 3) return; snap = dt; }
       }
-    } else if (this.lastMT != null && mt > this.lastMT && mt < this.lastMT + 0.7 / 30) return;   // one of a 60 images/s take: one in two
+    }
+    // a take at 24-30 images/s: every image is kept, even one told only 1/60 s after the one before
     if (this.lastMT != null && mt > this.lastMT && this.st.d.length < 900) this.st.d.push(mt - this.lastMT);
-    this.lastMT = mt - snap; this.lastVF = performance.now();
-    const t = seg.o + Math.max(0, mt - seg.s), r = mt - snap + el._off;
+    // its moment, on the beat of the take: an image told up to half an image early or late keeps its place in the line (the
+    // file then gets one image per beat, evenly); a gap of a whole image (one the browser did not tell) stays as it is
+    let r = mt - snap + el._off;
+    if (this.lastMT != null && this.lastR != null) {
+      const F = dt < 0.75 / 30 ? 2 * dt : dt, exp = this.lastR + F, dv = r - exp;
+      if (Math.abs(dv) < 0.6 * F) r = exp + 0.15 * dv;
+    }
+    this.lastMT = mt - snap; this.lastR = r; this.lastVF = performance.now();
+    const t = seg.o + Math.max(0, r - el._off - seg.s);
     if (r <= (this.q.length ? this.q[this.q.length - 1].r : this.shownR) + 0.001) return;   // never one from before
     const slot = this.free.pop() || (this.q.length ? this.q.shift().slot : null);   // no room left: the oldest one waiting gives its place
     if (!slot) return;
@@ -3055,7 +3087,8 @@ class Engine {
       const st = this.st, T = Math.max(1, p.total);
       // what the phone did, for when a video is not smooth: images in the file, images of the take the browser gave (a second),
       // how fast the take was filmed (its shortest gap), and how long painting one image took
-      this.stats = { src, fps: st.fresh / T, ratio: st.fresh / Math.max(1, p.total * src), got: st.cb / T, shot: 1 / st.minDt, drawMs: st.drawN ? st.drawMs / st.drawN : 0, W: p.W };
+      const dts = st.dts.slice().sort((a, b) => a - b), rate = dts.length ? 1 / dts[dts.length >> 1] : src;
+      this.stats = { src, fps: st.fresh / T, ratio: st.fresh / Math.max(1, p.total * src), got: st.cb / T, rate, shot: 1 / st.minDt, drawMs: st.drawN ? st.drawMs / st.drawN : 0, W: p.W };
     } else this.stats = null;
     await sleep(150);
     rec.stop(); await stopped;
@@ -4054,7 +4087,7 @@ async function exportNow() {
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
     const m = en.stats, r1 = x => Math.round(x);
     S.result = { blob, url: URL.createObjectURL(blob), ext, dur: p.total, desc: '',
-      mes: m ? 'vidéo ' + r1(m.fps) + ' i/s · prise lue ' + r1(m.got) + ' i/s · filmée à ' + r1(Math.min(60, m.shot)) + ' i/s · dessin ' + r1(m.drawMs) + ' ms · ' + m.W + 'p' : '' };
+      mes: m ? 'vidéo ' + r1(m.fps) + ' i/s · prise filmée à ' + r1(m.rate) + ' i/s · lue ' + r1(m.got) + ' i/s · écart mini ' + r1(1000 / Math.max(1, m.shot)) + ' ms · ' + m.W + 'p' : '' };
     if (S.takesDoc) { const f = store.get('faites', {}); f[S.takesDoc] = nowIso(); store.set('faites', f); }
   }
   await en.seek(0);
