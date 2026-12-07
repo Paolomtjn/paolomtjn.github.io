@@ -851,7 +851,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'20' || 0;
+const APP_V = +'21' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -2834,7 +2834,7 @@ class Engine {
   qOn() {
     const p = this.p;
     this.q = []; this.lastMT = null; this.lastVF = 0; this.shownR = -Infinity;
-    this.st = { fresh: 0, d: [] };
+    this.st = { fresh: 0, d: [], cb: 0, minDt: 1, drawMs: 0, drawN: 0 };
     this.free = Array.from({ length: 8 }, () => { const c = document.createElement('canvas'); c.width = p.W; c.height = p.H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; return { c, x }; });
     for (const el of this.els) {
       if (el._watch) continue;
@@ -2862,6 +2862,7 @@ class Engine {
     if (!this.playing || this.switching || !p || el !== this.cur) return;
     const seg = p.segs[this.k];
     if (!seg || el._k !== this.k || mt >= seg.e) return;
+    this.st.cb++; if (d > 0.002 && d < this.st.minDt) this.st.minDt = d;
     let snap = 0;
     if (el._dt != null && el._dt < 0.7 / 30) {
       // a take at 50-60 images/s: one image in two, always the same half (counted from the last one kept: taking the other half
@@ -2883,7 +2884,9 @@ class Engine {
     if (r <= (this.q.length ? this.q[this.q.length - 1].r : this.shownR) + 0.001) return;   // never one from before
     const slot = this.free.pop() || (this.q.length ? this.q.shift().slot : null);   // no room left: the oldest one waiting gives its place
     if (!slot) return;
+    const d0 = performance.now();
     this.draw(t, el, slot.x, true);
+    this.st.drawMs += performance.now() - d0; this.st.drawN++;
     this.q.push({ slot, t, r });
   }
   /* at each beat: the next image of the line, if its moment has come (give or take half an image: a beat a little late or an
@@ -3049,7 +3052,10 @@ class Engine {
     // how it went: images of the take that made it into the file, for what the take had (at most 30 a second)
     if (this.st) {
       const d = this.st.d.slice().sort((a, b) => a - b), med = d.length ? d[d.length >> 1] : 1 / 30, src = Math.min(30, 1 / Math.max(med, 1 / 60));
-      this.stats = { src, fps: this.st.fresh / Math.max(1, p.total), ratio: this.st.fresh / Math.max(1, p.total * src) };
+      const st = this.st, T = Math.max(1, p.total);
+      // what the phone did, for when a video is not smooth: images in the file, images of the take the browser gave (a second),
+      // how fast the take was filmed (its shortest gap), and how long painting one image took
+      this.stats = { src, fps: st.fresh / T, ratio: st.fresh / Math.max(1, p.total * src), got: st.cb / T, shot: 1 / st.minDt, drawMs: st.drawN ? st.drawMs / st.drawN : 0, W: p.W };
     } else this.stats = null;
     await sleep(150);
     rec.stop(); await stopped;
@@ -3408,7 +3414,7 @@ function viewMontage(v) {
     + S.takes.map((t, i) => '<li class="take" data-id="' + t.id + '"><div class="tk-top">'
       + '<img class="thumb" alt="" data-thumb="' + t.id + '" src="' + (t.thumb || BLANK) + '">'
       + '<div class="tk-meta"><b>Prise ' + (i + 1) + '</b><span class="mute">' + (t.pi != null ? 'Passage ' + (t.pi + 1) : t.kind === 'live' ? 'Prompteur' : t.kind === 'import' ? 'Importée' : 'Caméra') + ' · <span data-dur="' + t.id + '">' + fmt(t.dur) + '</span></span></div>'
-      + '<div class="tk-act"><button type="button" class="icon" data-mv="-1" aria-label="Monter"' + (i === 0 ? ' disabled' : '') + '>↑</button><button type="button" class="icon" data-mv="1" aria-label="Descendre"' + (i === S.takes.length - 1 ? ' disabled' : '') + '>↓</button><button type="button" class="icon" data-del aria-label="Supprimer">✕</button></div></div>'
+      + '<div class="tk-act"><button type="button" class="icon" data-mv="-1" aria-label="Monter"' + (i === 0 ? ' disabled' : '') + '>↑</button><button type="button" class="icon" data-mv="1" aria-label="Descendre"' + (i === S.takes.length - 1 ? ' disabled' : '') + '>↓</button><button type="button" class="icon" data-save aria-label="Enregistrer cette prise telle quelle">⤓</button><button type="button" class="icon" data-del aria-label="Supprimer">✕</button></div></div>'
       + '<div class="tk-st"><span data-st="' + t.id + '">' + esc(takeStatus(t)) + '</span><button type="button" class="link" data-reset="' + t.id + '"' + (t.asr && t.edited ? '' : ' hidden') + '>Revenir à ce que j\'ai dit</button></div>'
       + '<textarea class="tk-text" rows="3" placeholder="Ce que tu dis dans cette prise (sert aux sous-titres)"' + (asrPending(t) ? ' readonly' : '') + '>' + esc(t.text) + '</textarea></li>').join('')
     + '</ul></section>'
@@ -3449,6 +3455,7 @@ function viewMontage(v) {
       if (j < 0 || j >= S.takes.length) return;
       const [x] = S.takes.splice(i, 1); S.takes.splice(j, 0, x); S.plan = null; saveTakes(); render();
     });
+    li.querySelector('[data-save]').onclick = () => saveTake(tk());
     li.querySelector('[data-del]').onclick = () => { removeTake(id); render(); toast('Prise supprimée'); if (!S.takes.length) go('filmer'); };
   });
   $('#ccol').addEventListener('input', e => { S.set.color = e.target.value.toUpperCase(); saveSet(); updDemo(); $$('.sw').forEach(x => x.classList.toggle('on', x.classList.contains('custom'))); });
@@ -3988,6 +3995,7 @@ function resultHTML() {
     + '<video controls playsinline src="' + S.result.url + '"></video>'
     + '<button type="button" class="btn rec" id="save2">Enregistrer dans ma galerie</button>'
     + '<p class="note">iPhone : dans le menu qui s\'ouvre, touche « Enregistrer la vidéo ». Elle arrive dans Photos, tu la publies ensuite depuis TikTok. Android : elle arrive dans Téléchargements.</p>'
+    + (S.result.mes ? '<p class="note mute">Mesures : ' + esc(S.result.mes) + '</p>' : '')
     + (credits() ? '<div class="sub">Crédits des photos</div><div class="desc" id="credRes">' + esc(credits()) + '</div><button type="button" class="link" id="copyCredRes">Copier les crédits (pour ta description)</button>' : '')
     + '<div id="descBox" hidden><div class="sub">Description TikTok</div><button type="button" class="btn ghost wide" id="genDesc">Écrire la description avec Claude</button><div class="desc" id="descOut" hidden></div><button type="button" class="link" id="copyDesc" hidden>Copier la description</button></div>'
     + '</section>';
@@ -4044,20 +4052,30 @@ async function exportNow() {
   if (blob && blob.size > 1000) {
     if (S.result) URL.revokeObjectURL(S.result.url);
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-    S.result = { blob, url: URL.createObjectURL(blob), ext, dur: p.total, desc: '' };
+    const m = en.stats, r1 = x => Math.round(x);
+    S.result = { blob, url: URL.createObjectURL(blob), ext, dur: p.total, desc: '',
+      mes: m ? 'vidéo ' + r1(m.fps) + ' i/s · prise lue ' + r1(m.got) + ' i/s · filmée à ' + r1(Math.min(60, m.shot)) + ' i/s · dessin ' + r1(m.drawMs) + ' ms · ' + m.W + 'p' : '' };
     if (S.takesDoc) { const f = store.get('faites', {}); f[S.takesDoc] = nowIso(); store.set('faites', f); }
   }
   await en.seek(0);
   render();
   if (S.result) { const r = $('.result'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
+const stamp = () => { const d = new Date(), pad = n => String(n).padStart(2, '0'); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()); };
+const extOf = b => /mp4/.test(b.type) ? 'mp4' : /quicktime/.test(b.type) ? 'mov' : 'webm';
 async function saveVideo() {
   const r = S.result; if (!r) return;
-  const d = new Date(), pad = n => String(n).padStart(2, '0');
-  const name = 'tiktok-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.' + r.ext;
+  await saveFile(r.blob, 'tiktok-' + stamp() + '.' + r.ext, 'C\'est fait. Ouvre TikTok, puis + et Importer.', r.url);
+}
+/* a take as it was filmed (nothing added): to keep it, or to send it */
+async function saveTake(t) {
+  if (!t || !t.blob) { toast('Cette prise n\'est plus sur ce téléphone', 3000); return; }
+  await saveFile(t.blob, 'prise-' + (S.takes.indexOf(t) + 1) + '-' + stamp() + '.' + extOf(t.blob), 'Prise enregistrée');
+}
+async function saveFile(blob, name, okMsg, url) {
   const dl = await DL;
   if (dl) {
-    try { await dl.save({ filename: name, data: r.blob }); toast('C\'est fait. Ouvre TikTok, puis + et Importer.', 4000); }
+    try { await dl.save({ filename: name, data: blob }); toast(okMsg, 4000); }
     catch (e) {
       const c = e && e.code;
       toast(c === 'declined' ? 'Enregistrement annulé' : c === 'rate_limited' ? 'Attends un instant et réessaie' : c === 'host_unavailable' ? 'Cette app ne peut pas enregistrer : ouvre le lien dans Safari ou Chrome.' : 'Enregistrement impossible ici', 4000);
@@ -4065,11 +4083,13 @@ async function saveVideo() {
     return;
   }
   if (FRAMED) { toast('Enregistrement indisponible dans cette vue : ouvre le lien dans Safari ou Chrome.', 4000); return; }
-  const file = new File([r.blob], name, { type: r.blob.type });
+  const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); toast('Si tu as touché « Enregistrer la vidéo », elle est dans Photos.', 4000); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
-  const a = document.createElement('a'); a.href = r.url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  const u = url || URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  if (!url) setTimeout(() => URL.revokeObjectURL(u), 60000);
 }
 
 /* ---------- events ---------- */
