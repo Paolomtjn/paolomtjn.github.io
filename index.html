@@ -207,6 +207,14 @@ input[type=range]{width:100%;accent-color:var(--ink);height:32px}
 .phr{list-style:none;margin:0;padding:0}
 .phr li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .phr li:first-child{border-top:0}
+.subs li{align-items:flex-start}
+.subs .st-t{flex:none;width:38px;padding-top:2px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.subs .st-x{flex:1;font-size:14px;line-height:1.4;cursor:pointer}
+.subs li.ed{flex-wrap:wrap}
+.subs .st-in{flex:1 1 0;min-width:0;font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.subs .st-row{display:flex;gap:8px;align-items:center;flex:1 1 100%;flex-wrap:wrap}
+.subs .st-row label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);flex:1 1 100%}
+.subs .st-row input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
 .phr label{display:flex;gap:10px;align-items:flex-start;flex:1;font-size:14px;line-height:1.4;cursor:pointer}
 .phr input{width:20px;height:20px;accent-color:var(--ok);flex:none;margin-top:1px}
 .phr li.off span{text-decoration:line-through;color:var(--mute)}
@@ -853,7 +861,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'23' || 0;
+const APP_V = +'24' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -2031,8 +2039,12 @@ function alignToWords(text, ref) {
     const pj = i > 0 ? match[i - 1] : -1, nj = k < n ? match[k] : m;
     let t0 = pj >= 0 ? ref[pj].e : ref[0].s, t1 = nj < m ? ref[nj].s : ref[m - 1].e;
     if (nj - pj > 1) { t0 = ref[pj + 1].s; t1 = ref[nj - 1].e; }
-    if (t1 - t0 < 0.12 * (k - i)) { const c = (t0 + t1) / 2, h = 0.06 * (k - i); t0 = c - h; t1 = c + h; }
     const wts = toks.slice(i, k).map(t => syll(t) + 0.35), W = wts.reduce((x, y) => x + y, 0);
+    if (t1 - t0 < 0.12 * (k - i) && i > 0 && nj - pj === 1) {
+      // words added with no room for them: the word said just before shares its time with them (no blink over the next word)
+      const ps = out[i - 1].s, pe = Math.max(out[i - 1].e, t1), wp = syll(toks[i - 1]) + 0.35;
+      out[i - 1].e = ps + wp / (wp + W) * (pe - ps); t0 = out[i - 1].e; t1 = pe;
+    } else if (t1 - t0 < 0.12 * (k - i)) { const c = (t0 + t1) / 2, h = 0.06 * (k - i); t0 = c - h; t1 = c + h; }
     let acc = 0;
     for (let x = i; x < k; x++) { out[x].s = t0 + acc / W * (t1 - t0); acc += wts[x - i]; out[x].e = t0 + acc / W * (t1 - t0); }
     i = k;
@@ -2251,7 +2263,7 @@ function captionsFrom(words, L, set) {
       if (e - s < 0.9) e = Math.min(s + 0.9, ns);
     } else e = Math.max(e, s + 0.9);
     const lines = layoutLines(g, L, set) || [g.map(w => disp(w.w, set.upper)).filter(Boolean).join(' ')];
-    if (lines.join('').trim() && e - s > 0.05) caps.push({ s, e, lines });
+    if (lines.join('').trim() && e - s > 0.05) caps.push({ s, e, lines, ws: g });
   });
   caps.forEach((c, i) => { c.fi = i === 0 || c.s - caps[i - 1].e > 0.05; c.fo = i === caps.length - 1 || caps[i + 1].s - c.e > 0.05; });
   return caps;
@@ -2823,12 +2835,12 @@ function makePlan() {
   const segs = []; let t = 0;
   takes.forEach((tk, k) => tk.keep.forEach(iv => { if (iv.e - iv.s >= 0.15) { segs.push({ k, s: iv.s, e: iv.e, o: t }); t += iv.e - iv.s; } }));
   const total = t, words = [];
-  for (const g of segs) for (const w of takes[g.k].words) {
+  for (const g of segs) takes[g.k].words.forEach((w, i) => {
     if (w.s >= g.s - 0.03 && w.s < g.e - 0.02) {
       const s = g.o + Math.max(0, w.s - g.s), e = g.o + Math.min(g.e, w.e) - g.s;
-      words.push({ w: w.w, s, e: Math.max(e, s + 0.06) });
+      words.push({ w: w.w, s, e: Math.max(e, s + 0.06), k: g.k, i });   // k, i: its take and its place there (to correct it)
     }
-  }
+  });
   const W = ({ 720: 720, 540: 540 })[set.quality] || 1080;
   const assets = scheduleAssets(words, total);
   const sfx = set.sfx === false ? [] : assets.filter(a => a.sfx).map(a => ({ t: a.s, k: a.sfx }));
@@ -4269,6 +4281,7 @@ function viewVideo(v) {
     + '<div class="scrub" id="scrub"><i id="prog"></i></div>'
     + '<div class="times"><span id="tcur">0:00</span><span>' + fmt(p.total) + (cutS >= 1 ? ' · ' + fmt(cutS) + ' de silences coupés' : '') + (p.breaths ? ' · ' + p.breaths + (p.breaths > 1 ? ' respirations' : ' respiration') : '') + '</span></div></div>'
     + (S.result ? resultHTML() : '')
+    + subsHTML(p)
     + '<section class="card"><div class="lbl">Couper à la main</div><p class="note" style="margin:0 0 8px">Décoche une phrase pour la retirer. Le bouton ▶ la rejoue.</p><ul class="phr">'
     + p.phrases.map(ph => {
       const off = S.removed.has(ph.id), label = ph.text ? esc(ph.text) : 'Passage sans texte · ' + fmt(ph.e - ph.s) + ' (prise ' + (ph.k + 1) + ')';
@@ -4303,8 +4316,86 @@ function viewVideo(v) {
     playBtn.innerHTML = PAUSE; playBtn.style.opacity = 0; en.play().catch(() => {});
   });
   $('#back').onclick = () => go('montage');
+  bindSubs(p, en, playBtn);
   if (S.result) bindResult();
   setBar(S.result ? 'Enregistrer dans ma galerie' : 'Créer la vidéo', S.result ? saveVideo : exportNow);
+}
+/* ---------- correcting the subtitles at the end: a word heard wrong is retyped on its line ----------
+   the new words take the place (and the moment) of the old ones in the take; « Retenir » also keeps it for the next videos,
+   like a proper name */
+const subTxt = c => c.ws.map(w => w.w).join(' ');
+function subsHTML(p) {
+  const caps = p.caps.filter(c => c.ws && c.ws.some(w => w.k != null));
+  if (!caps.length) return '';
+  return '<details class="card" id="subfix"' + (S.subOpen ? ' open' : '') + '><summary>Corriger les sous-titres <span class="mute" style="font-weight:400">' + caps.length + ' lignes</span></summary>'
+    + '<p class="note" style="margin:8px 0">Un mot mal entendu ? Touche ✎ sur sa ligne et écris le bon texte : il remplace l\'ancien, au même moment de la vidéo. Touche une ligne pour revoir le passage.'
+    + (S.result ? ' Après tes corrections, recrée la vidéo.' : '') + '</p><ul class="phr subs">'
+    + p.caps.map((c, ci) => !c.ws || !c.ws.some(w => w.k != null) ? '' : '<li data-ci="' + ci + '"><span class="st-t">' + fmt(c.s) + '</span><span class="st-x">' + esc(subTxt(c)) + '</span><button type="button" class="icon" data-se aria-label="Corriger cette ligne">✎</button></li>').join('')
+    + '</ul></details>';
+}
+function bindSubs(p, en, playBtn) {
+  const box = $('#subfix'); if (!box) return;
+  box.addEventListener('toggle', () => { S.subOpen = box.open; });
+  box.querySelectorAll('li[data-ci]').forEach(li => {
+    const ci = +li.dataset.ci, c = p.caps[ci];
+    li.querySelector('.st-x').onclick = async () => { if (en.rec) return; window.scrollTo({ top: 0, behavior: 'smooth' }); await en.seek(c.s); playBtn.innerHTML = PAUSE; playBtn.style.opacity = 0; en.play().catch(() => {}); };
+    li.querySelector('[data-se]').onclick = () => {
+      if (en.rec) return;
+      if (en.playing) { en.pause(); playBtn.innerHTML = PLAY; playBtn.style.opacity = 1; }
+      en.seek(c.s + 0.05);
+      li.classList.add('ed');
+      li.innerHTML = '<span class="st-t">' + fmt(c.s) + '</span><input type="text" class="st-in" value="' + esc(subTxt(c)) + '" spellcheck="true" autocomplete="off" aria-label="Le bon texte de cette ligne">'
+        + '<div class="st-row"><label><input type="checkbox" data-sk> Retenir pour mes prochaines vidéos (comme un nom propre)</label>'
+        + '<button type="button" class="btn ghost" data-sok>Corriger</button><button type="button" class="link" data-sno>Annuler</button></div>';
+      const inp = li.querySelector('.st-in'); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+      const ok = () => corrigerSousTitre(p, ci, inp.value, li.querySelector('[data-sk]').checked);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } if (e.key === 'Escape') render(); });
+      li.querySelector('[data-sok]').onclick = ok;
+      li.querySelector('[data-sno]').onclick = () => render();
+    };
+  });
+}
+async function corrigerSousTitre(p, ci, texte, retenir) {
+  const c = p.caps[ci]; if (!c || !c.ws) return;
+  const toks = String(texte || '').trim().split(/\s+/).filter(Boolean), old = c.ws.filter(w => w.k != null);
+  if (!old.length || toks.join(' ') === old.map(w => w.w).join(' ')) { render(); return; }
+  // the words of the line in runs that follow each other in a take (a line almost always is one run; else the new words are
+  // shared out in order). A word cut out of the video between two runs stays in its take.
+  const parts = [];
+  old.forEach(w => { const l = parts[parts.length - 1]; if (l && l.k === w.k && w.i === l.i1 + 1) l.i1 = w.i; else parts.push({ k: w.k, i0: w.i, i1: w.i }); });
+  let used = 0;
+  parts.forEach((pt, n) => {
+    const cnt = n === parts.length - 1 ? toks.length - used : Math.min(toks.length - used, Math.round(toks.length * (pt.i1 - pt.i0 + 1) / old.length));
+    pt.to = toks.slice(used, used + cnt); used += pt.to.length;
+  });
+  const byTake = new Map();
+  parts.forEach(pt => { if (!byTake.has(pt.k)) byTake.set(pt.k, []); byTake.get(pt.k).push(pt); });
+  byTake.forEach((pts, k) => {
+    const take = S.takes[k], tw = p.takes[k] && p.takes[k].words; if (!take || !tw) return;
+    const ws = tw.map(w => w.w);
+    pts.sort((x, y) => y.i0 - x.i0).forEach(pt => ws.splice(pt.i0, pt.i1 - pt.i0 + 1, ...pt.to));   // from the end: the places before stay right
+    take.text = ws.join(' '); take.edited = true;
+  });
+  // kept for the next videos: what changed in the middle of the line (a few words), like a proper name
+  if (retenir) {
+    const a = old.map(w => w.w), b = toks, key = w => norm(coreOf(w));
+    let i = 0; while (i < a.length && i < b.length && key(a[i]) === key(b[i])) i++;
+    let j = 0; while (j < a.length - i && j < b.length - i && key(a[a.length - 1 - j]) === key(b[b.length - 1 - j])) j++;
+    let i0 = i, a1 = a.length - j, b1 = b.length - j;
+    if (i0 === a1 || i0 === b1) { if (i0 > 0) i0--; else if (j > 0) { a1++; b1++; } }   // a word added or taken out: kept with its neighbour (« Réal de » → « Real »)
+    const from = a.slice(i0, a1).map(key).filter(Boolean), to = b.slice(i0, b1).join(' ').replace(/[.,;:!?…»"”)\]]+$/, '').replace(/^[«"“(\[]+/, '').trim();
+    if (from.length && from.length <= 4 && to) {
+      const map = nomsGet(), ok = new Set(store.get('nomsOk', []));
+      map[from.join(' ')] = to; ok.add(norm(to)); store.set('noms', map); store.set('nomsOk', [...ok]);
+    }
+  }
+  saveTakes();
+  S.subOpen = true;
+  await replan();
+  const pl = S.plan, at = pl && pl.caps.find(x => x.e > c.s + 0.02);
+  if (at) getEngine().seek(at.s + 0.05);
+  const box = $('#subfix'); if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  toast('Sous-titre corrigé');
 }
 function resultHTML() {
   return '<section class="card result"><div class="lbl">Ta vidéo est prête <span class="mute">' + fmt(S.result.dur) + ' · ' + S.result.ext.toUpperCase() + '</span></div>'
