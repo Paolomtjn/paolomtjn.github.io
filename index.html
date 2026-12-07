@@ -144,6 +144,7 @@ details.card summary{font-weight:700;cursor:pointer}
 .tk-text[readonly]{opacity:.55}
 .tk-st{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;color:var(--mute);margin:0 0 6px}
 .tk-st .link{padding:0;font-size:13px;flex:none}
+.drvp{margin:12px 0 0;font-size:13px;color:var(--mute)}
 .asrst{display:flex;flex-direction:column;gap:8px;font-size:14px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--panel2)}
 .asrst[hidden]{display:none}
 .asrst .row1{display:flex;align-items:center;gap:10px}
@@ -857,7 +858,7 @@ function robotUI() {
 }
 
 /* ---------- a new version on the site: taken by itself on « Mes vidéos » (iOS keeps the old page in memory) ---------- */
-const APP_V = +'26' || 0;
+const APP_V = +'27' || 0;
 const MAJ = { at: 0, v: 0 };
 async function majCheck(force) {
   if (!APP_V || FRAMED || (!force && Date.now() - MAJ.at < 60000)) return;
@@ -1059,6 +1060,7 @@ function openDoc(d, step) {
   setState(d); saveDocs();
   if (d) { const vu = store.get('vus', {}); vu[d.id] = nowIso(); store.set('vus', vu); }
   if ((d ? d.id : null) !== S.takesDoc) { quitterPrises(); S.takesDoc = d ? d.id : null; restoreTakes(); }
+  if (d) prisesSoon(1200);
   if (step) { go(step); return; }
   render(); window.scrollTo(0, 0);
 }
@@ -1160,7 +1162,7 @@ async function syncDocs() {
         done = (await pushDocs()) === 'ok';
         if (!done) drvHead = null;
       }
-      DRV.st = done ? 'ok' : 'retry'; if (done) { DRV.at = Date.now(); robotMenage(); robotVerifie(); }
+      DRV.st = done ? 'ok' : 'retry'; if (done) { DRV.at = Date.now(); robotMenage(); robotVerifie(); prisesSoon(1500); }
     } catch (e) {
       DRV.st = e.status === 401 ? 'auth' : e.status === 403 ? (e.limit ? 'offline' : 'perm') : e.status === 404 ? 'repo' : e.status === 0 ? 'offline' : 'err';
       console.warn('drive', e);
@@ -1208,6 +1210,184 @@ function drvUI(fresh, mine) {
   if (S.step === 'projets') { docsUI(); return; }
   if (S.step === 'texte' && mine && !editing()) { if (!curDoc()) go('projets'); else render(); }
 }
+/* ---------- the takes on the drive: what the phone films, ready for the montage on the Mac ----------
+   branch « prises » of the same repository (never in the drive's history: it is kept to one commit, so a take taken away
+   frees its room). One take: <video>/<take>.json (its text, what was heard, its analysis) and <video>/<take>.<n> (the film,
+   in pieces of 8 MB, each one sent on its own: a cut network starts again where it stopped). Only the device that filmed a
+   take sends it or takes it away; the others fetch what they do not have, for the video they open. */
+const PR_BRANCH = 'prises', PR_PART = 8 * 1024 * 1024, PR_KEEP = 21 * 864e5;
+const PR_README = '# Les prises filmées\n\nCette branche est remplie toute seule par Studio : les prises filmées sur un appareil, pour faire le montage sur un autre.\nUn dossier par TikTok. Les prises y restent 3 semaines. N\'y touche pas à la main.\n';
+const PR = { busy: null, again: false, t: 0, msg: '', err: '', head: null, tree: null };
+const devId = () => { let d = store.get('devId', ''); if (!d) { d = newId(); store.set('devId', d); } return d; };
+const prisesOn = () => !!ghTok() && store.get('prisesDrive', true) !== false;
+const b64buf = buf => { const b = new Uint8Array(buf); let x = ''; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+function takesMeta() {
+  return S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1, dur: t.dur || 0, thumb: t.thumb || '', an: t.an || null, drive: t.drive ? true : undefined, ord: t.ord == null ? undefined : t.ord }));
+}
+async function ghRaw(path) {
+  let res;
+  try { res = await fetch(GH_API + '/repos/' + ghRepo() + path, { cache: 'no-store', headers: { Authorization: 'Bearer ' + ghTok(), Accept: 'application/vnd.github.raw' } }); }
+  catch (e) { const er = new Error('pas de réseau'); er.status = 0; throw er; }
+  if (!res.ok) { const er = new Error('GitHub ' + res.status); er.status = res.status; throw er; }
+  const buf = await res.arrayBuffer();
+  if (/json/.test(res.headers.get('content-type') || '') && buf.byteLength < 2e8) {   // the JSON wrapper instead of the bytes: unwrapped
+    try { const j = JSON.parse(new TextDecoder().decode(buf)); if (j && j.encoding === 'base64' && typeof j.content === 'string' && j.sha) return Uint8Array.from(atob(j.content.replace(/\s/g, '')), c => c.charCodeAt(0)).buffer; } catch (e) { /* the bytes themselves */ }
+  }
+  return buf;
+}
+async function prisesHead() { try { return (await gh('/git/ref/heads/' + PR_BRANCH)).object.sha; } catch (e) { if (e.status === 404) return null; throw e; } }
+async function prisesTree(head) {
+  if (!head) { PR.head = null; PR.tree = new Map(); return PR.tree; }
+  if (PR.head === head && PR.tree) return PR.tree;
+  const t = await gh('/git/trees/' + head + '?recursive=1'), m = new Map();
+  for (const e of t.tree || []) {
+    const x = e.type === 'blob' && e.path.match(/^([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\.(json|\d+)$/); if (!x) continue;
+    if (!m.has(x[1])) m.set(x[1], new Map());
+    const v = m.get(x[1]); if (!v.has(x[2])) v.set(x[2], { parts: [] });
+    const r = v.get(x[2]); if (x[3] === 'json') r.meta = e.sha; else r.parts[+x[3]] = { sha: e.sha, size: e.size };
+  }
+  PR.head = head; PR.tree = m; return m;
+}
+// one commit on its own (no history): what was taken away frees its room on GitHub
+async function prisesCommit(entries, msg) {
+  for (let tour = 0; ; tour++) {
+    const head = await prisesHead();
+    const base = head ? (await gh('/git/commits/' + head)).tree.sha : null;
+    const list = entries.map(e => ({ path: e.path, mode: '100644', type: 'blob', sha: e.sha }));
+    if (!head) list.unshift({ path: 'LISEZMOI.md', mode: '100644', type: 'blob', content: PR_README });
+    const tree = (await gh('/git/trees', { method: 'POST', body: base ? { base_tree: base, tree: list } : { tree: list } })).sha;
+    const c = await gh('/git/commits', { method: 'POST', body: { message: msg, tree, parents: [] } });
+    if (head && (await prisesHead()) !== head && tour < 2) continue;   // another device wrote meanwhile: again, on top of it
+    try {
+      if (head) await gh('/git/refs/heads/' + PR_BRANCH, { method: 'PATCH', body: { sha: c.sha, force: true } });
+      else await gh('/git/refs', { method: 'POST', body: { ref: 'refs/heads/' + PR_BRANCH, sha: c.sha } });
+      PR.head = null; PR.tree = null; return c.sha;
+    } catch (e) { if (e.status !== 422 || tour >= 2) throw e; }
+  }
+}
+const prSig = (m, ord) => { const s = JSON.stringify([m.text, m.ed, m.pi, m.kind, ord, m.dur, m.asr ? [m.asr.m, m.asr.v, (m.asr.words || []).length] : 0, m.an ? [m.an.v, (m.an.segs || []).length, m.an.side] : 0]); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
+const prBusyHere = () => LV.recording || !!(engine && engine.rec);
+// this device's takes go to the drive; the ones deleted here (or there for 3 weeks) leave it
+async function prisesEnvoi() {
+  const up = store.get('prisesUp', {}), me = devId(), now = Date.now(), local = new Map();
+  const docs = Object.keys(store.get('prises', {}));
+  if (S.takesDoc && !docs.includes(S.takesDoc)) docs.push(S.takesDoc);
+  for (const id of docs) {
+    const meta = id === S.takesDoc ? takesMeta() : await idb.get('meta', 'takes:' + id);
+    (Array.isArray(meta) ? meta : []).forEach((m, i) => { if (!m.drive) local.set(m.id, { doc: id, m, ord: i }); });
+  }
+  let tree = await prisesTree(await prisesHead());
+  // deleted here: it leaves the drive. On the drive for 3 weeks: its film leaves (it stays here), its card stays, so the
+  // devices that fetched it keep it
+  const gone = [];
+  for (const [tid, u] of Object.entries(up)) {
+    const l = local.get(tid), old = u.at && now - u.at > PR_KEEP;
+    if (l && (!old || u.st === 'old')) continue;
+    const r = tree.get(u.doc) && tree.get(u.doc).get(tid);
+    if (r) { if (r.meta && !l) gone.push(u.doc + '/' + tid + '.json'); r.parts.forEach((p, n) => { if (p) gone.push(u.doc + '/' + tid + '.' + n); }); }
+    if (l) { u.st = 'old'; u.parts = []; } else delete up[tid];
+  }
+  if (gone.length) { await prisesCommit(gone.map(path => ({ path, sha: null })), 'Prises retirées'); tree = await prisesTree(await prisesHead()); }
+  store.set('prisesUp', up);
+  const todo = [...local].filter(([tid, l]) => { const u = up[tid]; return !(u && u.st === 'old') && !(u && u.st === 'ok' && u.doc === l.doc && u.sig === prSig(l.m, l.ord) && tree.get(l.doc) && tree.get(l.doc).has(tid)); });
+  for (let x = 0; x < todo.length; x++) {
+    const [tid, l] = todo[x];
+    const blob = (S.takes.find(t => t.id === tid) || {}).blob || await idb.get('blobs', tid);
+    if (!blob || !blob.size) continue;
+    let u = up[tid];
+    const there = tree.get(l.doc) && tree.get(l.doc).get(tid);
+    if (!u || u.size !== blob.size || u.doc !== l.doc || (u.st === 'ok' && !(there && there.meta))) u = up[tid] = { doc: l.doc, at: 0, parts: [], size: blob.size, st: 'up' };
+    const n = Math.ceil(blob.size / PR_PART), entries = [];
+    if (u.st !== 'ok') {
+      for (let k = 0; k < n; k++) {
+        if (!u.parts[k]) {
+          while (prBusyHere()) await sleep(2000);   // never while filming or making the video: the phone keeps all its strength
+          PR.msg = '☁︎ Envoi sur le drive : prise ' + (x + 1) + ' sur ' + todo.length + ' (' + Math.round(100 * k / n) + ' %)'; prisesUI();
+          const buf = await blob.slice(k * PR_PART, (k + 1) * PR_PART).arrayBuffer();
+          u.parts[k] = (await gh('/git/blobs', { method: 'POST', body: { content: b64buf(buf), encoding: 'base64' } })).sha;
+          store.set('prisesUp', up);
+        }
+        entries.push({ path: l.doc + '/' + tid + '.' + k, sha: u.parts[k] });
+      }
+    }
+    const meta = Object.assign({}, l.m, { ord: l.ord, type: blob.type || 'video/mp4', size: blob.size, parts: n, par: me, at: nowIso() });
+    entries.push({ path: l.doc + '/' + tid + '.json', sha: (await gh('/git/blobs', { method: 'POST', body: { content: b64e(JSON.stringify(meta)), encoding: 'base64' } })).sha });
+    const d = S.docs.find(y => y.id === l.doc);
+    await prisesCommit(entries, (u.st === 'ok' ? 'Prise mise à jour' : 'Prise envoyée') + (d ? ' : ' + docTitle(d) : ''));
+    u.st = 'ok'; u.sig = prSig(l.m, l.ord); if (!u.at) u.at = now; store.set('prisesUp', up);
+    tree = await prisesTree(await prisesHead());
+  }
+}
+// takes of other devices on the drive, for one video (this device's own ones are not counted)
+function prisesLa(doc) {
+  const rem = PR.tree && PR.tree.get(doc); if (!rem) return [];
+  const up = store.get('prisesUp', {});
+  return [...rem].filter(([tid, r]) => r.meta && r.parts[0] && !up[tid]);
+}
+// the video opened here: the takes filmed elsewhere come in, the ones deleted over there leave
+async function prisesRecup() {
+  await prisesTree(await prisesHead());
+  const doc = S.takesDoc;
+  if (!doc || occupe() || S.step === 'video' || prBusyHere()) return;
+  const rem = PR.tree.get(doc) || new Map(), me = devId();
+  const left = S.takes.filter(t => t.drive && !rem.has(t.id));
+  if (left.length) { left.forEach(t => { dropTake(t); S.takes.splice(S.takes.indexOf(t), 1); }); S.plan = null; saveTakes(); render(); }
+  const want = prisesLa(doc).filter(([tid]) => !S.takes.some(t => t.id === tid));
+  for (let i = 0; i < want.length; i++) {
+    const [tid, r] = want[i];
+    const meta = JSON.parse(new TextDecoder().decode(await ghRaw('/git/blobs/' + r.meta)));
+    if (!meta || meta.par === me || !(meta.parts > 0)) continue;
+    const bufs = [];
+    if ([...Array(meta.parts).keys()].some(k => !r.parts[k])) continue;   // its film already left the drive
+    for (let k = 0; k < meta.parts; k++) {
+      PR.msg = '☁︎ Je récupère les prises filmées sur ton autre appareil : ' + (i + 1) + ' sur ' + want.length + ' (' + Math.round(100 * k / meta.parts) + ' %)'; prisesUI();
+      bufs.push(await ghRaw('/git/blobs/' + r.parts[k].sha));
+    }
+    const blob = new Blob(bufs, { type: meta.type || 'video/mp4' });
+    if (blob.size !== meta.size) throw new Error('taille');
+    if (S.takesDoc !== doc || occupe() || S.step === 'video') return;   // another video opened, or the montage started, meanwhile
+    await idb.put('blobs', tid, blob);
+    const tk = Object.assign({}, meta, { blob, url: URL.createObjectURL(blob), drive: true, edited: !!meta.ed });
+    ['parts', 'par', 'at', 'size', 'type', 'ed'].forEach(k => delete tk[k]);
+    if (!tk.asr || tk.asr.v !== ASR_V) tk.asr = null;
+    S.takes.push(tk);
+    S.takes.sort((a, b) => (a.drive ? a.ord || 0 : 1e4) - (b.drive ? b.ord || 0 : 1e4));
+    fillProbe(tk); S.plan = null; saveTakes(); render();
+  }
+}
+function prisesSoon(ms) { clearTimeout(PR.t); if (ghTok()) PR.t = setTimeout(prisesSync, ms == null ? 6000 : ms); }
+async function prisesSync() {
+  if (!ghTok()) return;
+  if (PR.busy) { PR.again = true; return PR.busy; }
+  PR.busy = (async () => {
+    let wait = 0;
+    try {
+      if (prisesOn()) await prisesEnvoi();
+      await prisesRecup();
+      PR.err = '';
+    } catch (e) {
+      PR.err = e.status === 0 ? '☁︎ Pas de réseau : les prises reprendront toutes seules.' : [401, 403, 404].includes(e.status) ? '' : '☁︎ Le drive des prises a eu un souci, je réessaie dans une minute.';
+      wait = 60000; console.warn('prises', e);
+    }
+    PR.msg = ''; PR.busy = null; prisesUI();
+    if (S.step === 'projets') docsUI();
+    if (PR.again) { PR.again = false; prisesSoon(500); } else if (wait) prisesSoon(wait);
+  })();
+  return PR.busy;
+}
+function prisesMsg() {
+  if (!ghTok()) return '';
+  if (PR.msg) return PR.msg;
+  if (PR.err) return PR.err;
+  const up = store.get('prisesUp', {}), mine = S.takes.filter(t => !t.drive), got = S.takes.length - mine.length;
+  if (got && !mine.length) return '☁︎ ' + (got > 1 ? 'Ces ' + got + ' prises viennent' : 'Cette prise vient') + ' du drive.';
+  if (!prisesOn() || !mine.length) return '';
+  const st = t => (up[t.id] || {}).st, ok = mine.filter(t => st(t) === 'ok').length, old = mine.filter(t => st(t) === 'old').length;
+  if (ok + old < mine.length) return '☁︎ ' + ok + ' prise' + (ok > 1 ? 's' : '') + ' sur ' + mine.length + ' sur le drive, la suite part toute seule (garde Studio ouvert).';
+  if (!ok) return '☁︎ Ces prises ont plus de 3 semaines : elles ne sont plus sur le drive (elles restent ici).';
+  return '☁︎ ' + (ok > 1 ? 'Tes ' + ok + ' prises sont' : 'Ta prise est') + ' sur le drive' + (old ? ' (les autres ont plus de 3 semaines)' : '') + ' : le montage peut aussi se faire sur le Mac.';
+}
+function prisesUI() { const el = $('#prDrv'); if (!el) return; const m = prisesMsg(); el.textContent = m; el.hidden = !m; }
 /* ---------- home: « Mes vidéos » ---------- */
 function etatDoc(d) {
   const j = store.get('vracJob', null);
@@ -1215,6 +1395,8 @@ function etatDoc(d) {
   if (faiteDe(d.id)) return '<span class="ok">Vidéo faite ✓</span>';
   const n = prisesDe(d.id), w = nwords(docTexte(d));
   if (n) return n + (n > 1 ? ' prises filmées' : ' prise filmée');
+  const r = prisesLa(d.id).length;
+  if (r) return '☁︎ ' + r + (r > 1 ? ' prises sur le drive' : ' prise sur le drive');
   if (w) return 'Script prêt · ' + w + ' mots';
   if (String(d.vrac || '').trim()) return 'Vrac, pas encore de script';
   return 'Vide';
@@ -1237,7 +1419,7 @@ const occupe = () => S.vstate === 'analysing' || PH.busy || !!(engine && engine.
 function ouvrir(d) {
   if (d.id !== S.docId && occupe()) { toast('Attends la fin du montage (ou de la recherche de photos) avant d\'ouvrir une autre vidéo.', 3500); return; }
   const j = store.get('vracJob', null);
-  openDoc(d, (j && j.doc === d.id) || !(d.id === S.takesDoc ? S.takes.length : prisesDe(d.id)) ? 'texte' : 'montage');
+  openDoc(d, (j && j.doc === d.id) || !(d.id === S.takesDoc ? S.takes.length : prisesDe(d.id) || prisesLa(d.id).length) ? 'texte' : 'montage');
 }
 function nouvelleVideo() {
   if (occupe()) { toast('Attends la fin du montage (ou de la recherche de photos).', 3500); return; }
@@ -1323,7 +1505,10 @@ function lienHTML() {
     + '<input class="key" id="codeOut" readonly hidden>'
     + '<p class="note">Avec le même compte Apple, ce que tu copies sur un appareil se colle sur l\'autre. Le code contient tes clés GitHub et Gemini : ne le donne à personne d\'autre.</p>'
     + '<div class="row" style="margin-top:8px"><button type="button" class="link" id="syncGh">Synchroniser maintenant</button><button type="button" class="link" id="dropGh">Délier cet appareil</button></div>'
-    + '</details><div id="robotBox"></div></section>';
+    + '</details>'
+    + '<label class="sub-keep" style="margin:14px 0 0"><input type="checkbox" id="prOn"' + (store.get('prisesDrive', true) !== false ? ' checked' : '') + '> Envoyer mes prises filmées sur le drive</label>'
+    + '<p class="note" style="margin:4px 0 0">Pour faire le montage sur le Mac : ouvre la vidéo dans Studio sur le Mac, les prises arrivent toutes seules. Une minute filmée pèse 50 à 100 Mo, mieux vaut être en Wi-Fi. Elles restent 3 semaines sur le drive.</p>'
+    + '<div id="robotBox"></div></section>';
   return '<section class="card lien" id="lien" data-k="true"><div class="lbl">Relier cet appareil</div>'
     + '<p class="note" style="margin-top:0">Pour retrouver ici les vidéos de tes autres appareils (iPhone, iPad, la régie sur le Mac).</p>'
     + '<ol><li>Sur l\'appareil déjà relié, ouvre Studio, puis <b>Mes vidéos</b> › <b>Relier un autre appareil</b> › <b>Copier le code</b>.</li><li>Ici, touche <b>Coller le code</b>.</li></ol>'
@@ -1335,7 +1520,7 @@ function lienHTML() {
     + '<li>À « Repository access », choisis <b>Only select repositories</b>, puis <b>regie</b>.</li>'
     + '<li>« Contents » doit être sur <b>Read and write</b> (le lien le règle déjà). Touche <b>Generate token</b> en bas, puis confirme.</li>'
     + '<li>Copie la clé (elle commence par github_pat_), colle-la dans la case juste au-dessus, puis Relier.</li></ol>'
-    + '<p class="note">Ensuite, pour tes autres appareils, plus besoin de GitHub : « Copier le code » ici, « Coller le code » là-bas. La clé reste sur tes appareils, jamais dans le dépôt. Les vidéos filmées restent sur l\'appareil qui les a filmées : seuls les textes voyagent.</p></details>'
+    + '<p class="note">Ensuite, pour tes autres appareils, plus besoin de GitHub : « Copier le code » ici, « Coller le code » là-bas. La clé reste sur tes appareils, jamais dans le dépôt. Les textes voyagent tout de suite, et les prises filmées aussi (tu peux le couper) : tu peux filmer sur le téléphone et faire le montage sur le Mac.</p></details>'
     + '</section>';
 }
 function bindLien() {
@@ -1359,6 +1544,7 @@ function bindLien() {
   };
   const sh = $('#shareLien'); if (sh) sh.onclick = () => { navigator.share({ text: faireCode() }).catch(() => {}); };
   const sy = $('#syncGh'); if (sy) sy.onclick = () => { drvHead = null; syncDocs(); };
+  const po = $('#prOn'); if (po) po.onchange = () => { store.set('prisesDrive', po.checked); if (po.checked) prisesSoon(500); };
   const dr = $('#dropGh'); if (dr) dr.onclick = () => { if (!confirm('Délier cet appareil ? Tes vidéos restent ici, elles ne se synchronisent plus.')) return; store.set('ghToken', ''); DRV.st = ''; render(); };
 }
 function viewProjets(v) {
@@ -2663,10 +2849,11 @@ function saveTakes() {
     if (!d) { d = { id: newId(), titre: '', statut: 'prepa' }; docFromState(d); S.docs.push(d); S.docId = d.id; saveDocs(); }
     S.takesDoc = d.id;
   }
-  idb.put('meta', 'takes:' + S.takesDoc, S.takes.map(t => ({ id: t.id, pi: t.pi, kind: t.kind, text: t.text, ed: !!t.edited, script: t.script || '', asr: t.asr || null, prPos: t.prPos || 0, prEnd: t.prEnd || 0, i1: t.i1 == null ? null : t.i1, dur: t.dur || 0, thumb: t.thumb || '', an: t.an || null })));
+  idb.put('meta', 'takes:' + S.takesDoc, takesMeta());
   const p = store.get('prises', {});
   if (S.takes.length) p[S.takesDoc] = S.takes.length; else delete p[S.takesDoc];
   store.set('prises', p);
+  prisesSoon();
 }
 async function addTake(blob, opt) {
   opt = opt || {};
@@ -3431,6 +3618,7 @@ function render() {
   });
   const v = $('#view');
   ({ projets: viewProjets, texte: viewTexte, filmer: viewFilmer, montage: viewMontage, video: viewVideo })[S.step](v);
+  prisesUI();
   if (crashNote && (S.step === 'montage' || S.step === 'video')) {
     const n = document.createElement('section');
     n.className = 'card crash'; n.setAttribute('role', 'status');
@@ -3713,7 +3901,7 @@ function viewMontage(v) {
       + '<div class="tk-act"><button type="button" class="icon" data-mv="-1" aria-label="Monter"' + (i === 0 ? ' disabled' : '') + '>↑</button><button type="button" class="icon" data-mv="1" aria-label="Descendre"' + (i === S.takes.length - 1 ? ' disabled' : '') + '>↓</button><button type="button" class="icon" data-save aria-label="Enregistrer cette prise telle quelle">⤓</button><button type="button" class="icon" data-del aria-label="Supprimer">✕</button></div></div>'
       + '<div class="tk-st"><span data-st="' + t.id + '">' + esc(takeStatus(t)) + '</span><button type="button" class="link" data-reset="' + t.id + '"' + (t.asr && t.edited ? '' : ' hidden') + '>Revenir à ce que j\'ai dit</button></div>'
       + '<textarea class="tk-text" rows="3" placeholder="Ce que tu dis dans cette prise (sert aux sous-titres)"' + (asrPending(t) ? ' readonly' : '') + '>' + esc(t.text) + '</textarea></li>').join('')
-    + '</ul></section>'
+    + '</ul><p class="drvp" id="prDrv" role="status" hidden></p></section>'
     + '<section class="card" id="noms"></section>'
     + '<section class="card" id="photos">' + photosHTML() + '</section>'
     + '<section class="card"><div class="lbl">Sous-titres</div>'
