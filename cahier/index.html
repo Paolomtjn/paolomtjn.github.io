@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cahier</title>
+<meta name="claude:search" content="Cahier est une appli de cours pour étudiant : on y prend ses notes sur une page à petits carreaux, rangées par matière avec des intercalaires de couleur. Un tableau de bord réunit les cours du jour, les devoirs à rendre, les examens à venir et les moyennes. Sorte d'agenda scolaire et de classeur numérique.">
+<meta name="theme-color" content="#1D2B8F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cahier">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" href="fonts/literata-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Schibsted Grotesk";font-style:normal;font-display:swap;font-weight:400 900;src:url(fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2-variations")}
+@font-face{font-family:"Literata";font-style:normal;font-display:swap;font-weight:200 900;src:url(fonts/literata-latin-standard-normal.woff2) format("woff2-variations")}
+@font-face{font-family:"Literata";font-style:italic;font-display:swap;font-weight:200 900;src:url(fonts/literata-latin-standard-italic.woff2) format("woff2-variations")}
+:root{
+  --paper:#F7F8FC;
+  --white:#FFFFFF;
+  --ink:#1D2B8F;
+  --ink-deep:#141F6B;
+  --graphite:#23242A;
+  --muted:#5E6378;
+  --rule:#DCE1F1;
+  --seyes:#E1E6F7;
+  --seyes-strong:#B9C4EC;
+  --seyes-v:#E9ECF8;
+  --margin:#E2534B;
+  --late:#C8322A;
+  --ok:#2F7D4A;
+  --hl:#FFE36E;
+  --ui:"Schibsted Grotesk", "Avenir Next", system-ui, sans-serif;
+  --text:"Literata", Georgia, serif;
+  --rail:248px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--graphite);font-family:var(--ui);font-size:17px;line-height:1.45;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--hl);outline-offset:2px;border-radius:6px}
+[hidden]{display:none !important}
+
+/* ---------- Rail (classeur) ---------- */
+#rail{position:fixed;inset:0 auto 0 0;width:var(--rail);background:var(--ink);color:#fff;display:flex;flex-direction:column;padding:calc(18px + var(--safe-t)) 0 16px;z-index:20;overflow:visible}
+.brand{display:flex;align-items:center;gap:10px;padding:0 20px 18px;font-weight:800;font-size:26px;letter-spacing:-.02em;text-decoration:none;color:#fff}
+.brand img{width:34px;height:34px;border-radius:8px}
+.rail-nav{display:flex;flex-direction:column;padding:0 10px;gap:2px}
+.rail-nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:10px;text-decoration:none;font-weight:600;font-size:16px;color:#DDE2FF}
+.rail-nav a:hover{background:rgba(255,255,255,.08);color:#fff}
+.rail-nav a.on{background:#fff;color:var(--ink)}
+.rail-nav svg{width:20px;height:20px;flex:none}
+.rail-sub{margin:20px 20px 8px;font-weight:700;font-size:15px;color:#AEB7EE;display:flex;justify-content:space-between;align-items:center}
+.rail-sub button{background:none;border:0;color:#fff;font-weight:700;font-size:22px;line-height:1;padding:2px 6px;border-radius:6px}
+.rail-sub button:hover{background:rgba(255,255,255,.12)}
+.tabs{flex:1;overflow-y:auto;overflow-x:visible;padding:2px 0 10px 14px;margin-right:-22px;display:flex;flex-direction:column;gap:6px}
+.tab{display:block;position:relative;text-decoration:none;color:var(--graphite);background:var(--c);font-weight:700;font-size:15px;padding:8px 14px;border-radius:6px 12px 12px 6px;margin-right:22px;transition:margin-right .18s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:inset -2px 0 0 rgba(0,0,0,.08)}
+.tab:hover{margin-right:12px}
+.tab.on{margin-right:0;box-shadow:inset 4px 0 0 rgba(0,0,0,.18)}
+.tab.dark{color:#fff}
+.rail-foot{padding:10px 10px 0;display:flex;flex-direction:column;gap:6px}
+.sync{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:14px;color:#C9D0FA;background:none;border:0;text-align:left;border-radius:8px}
+.sync:hover{background:rgba(255,255,255,.08)}
+.dot{width:9px;height:9px;border-radius:50%;background:#8B93C9;flex:none}
+.dot.ok{background:#5FD08A}.dot.wait{background:var(--hl)}.dot.err{background:#FF7A70}.dot.busy{background:#7FB3FF;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+
+/* ---------- Layout ---------- */
+#main{margin-left:var(--rail);min-height:100%;padding:36px 48px 80px}
+.wrap{max-width:1080px;margin:0 auto}
+#topbar,#tabbar{display:none}
+
+h1.page-title{font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.025em;color:var(--ink);margin:0 0 6px}
+.lede{font-family:var(--text);font-size:19px;color:var(--muted);margin:0 0 28px;max-width:62ch}
+h2.sec{font-size:22px;font-weight:750;letter-spacing:-.01em;margin:0 0 12px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;color:var(--graphite)}
+h2.sec a,h2.sec button{font-size:15px;font-weight:600;color:var(--ink);text-decoration:none;background:none;border:0;padding:0}
+h2.sec a:hover,h2.sec button:hover{text-decoration:underline}
+.grid2{display:grid;grid-template-columns:1.15fr 1fr;gap:28px 44px}
+.block{margin-bottom:36px}
+.empty{font-family:var(--text);color:var(--muted);font-size:16px;padding:14px 0;border-top:1px solid var(--rule)}
+.empty button{margin-top:8px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:12px;padding:11px 18px;font-weight:700;font-size:16px;background:var(--ink);color:#fff;text-decoration:none}
+.btn:hover{background:var(--ink-deep)}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.btn.ghost:hover{background:#E8EBF8}
+.btn.danger{background:transparent;color:var(--late);box-shadow:inset 0 0 0 2px #F0C4C0}
+.btn.small{padding:7px 12px;font-size:14px;border-radius:9px}
+.btn svg{width:18px;height:18px}
+.row-actions{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 28px}
+
+/* List rows with subject tab */
+.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.item{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--rule);position:relative}
+.item .mark{width:7px;align-self:stretch;border-radius:4px;background:var(--c,#ccc);flex:none}
+.item .body{flex:1;min-width:0}
+.item .t{font-weight:650;font-size:17px;line-height:1.3}
+.item .s{font-size:14.5px;color:var(--muted);margin-top:2px}
+.item .s.late{color:var(--late);font-weight:600}
+.item .right{text-align:right;flex:none;font-size:14.5px;color:var(--muted)}
+.item a.cover{position:absolute;inset:0;z-index:1}
+.item .act{position:relative;z-index:2}
+.icon-btn{background:none;border:0;padding:6px;border-radius:8px;color:var(--muted);display:inline-flex}
+.icon-btn:hover{background:#E8EBF8;color:var(--ink)}
+.icon-btn svg{width:18px;height:18px}
+.check{appearance:none;-webkit-appearance:none;width:24px;height:24px;border:2.5px solid var(--ink);border-radius:7px;flex:none;display:grid;place-items:center;background:#fff;margin:0}
+.check:checked{background:var(--ink)}
+.check:checked::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.done .t{text-decoration:line-through;color:var(--muted)}
+
+/* Dashboard */
+.today-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 20px;flex-wrap:wrap;margin-bottom:32px}
+.today-head .lede{margin-bottom:0}
+.slot{display:grid;grid-template-columns:62px 7px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+.slot .h{font-weight:700;font-size:16px;line-height:1.15;color:var(--ink)}
+.slot .h small{display:block;font-weight:500;color:var(--muted);font-size:13.5px}
+.slot .mark{width:7px;height:100%;min-height:40px;border-radius:4px;background:var(--c)}
+.slot.now{background:linear-gradient(90deg,rgba(255,227,110,.45),rgba(255,227,110,0));border-radius:10px}
+.slot.past{opacity:.5}
+.big-n{font-weight:800;font-size:30px;letter-spacing:-.02em;line-height:1;color:var(--ink)}
+.count{font-weight:800;font-size:22px;line-height:1;color:var(--ink);min-width:66px;text-align:right}
+.count small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.count.soon{color:var(--late)}
+.avg-list .item .right{color:var(--graphite)}
+.general{display:flex;align-items:baseline;gap:12px;margin:-4px 0 12px}
+.general .big-n{font-size:44px}
+
+/* Onboarding */
+.welcome{background:#fff;border:2px solid var(--ink);border-radius:18px;padding:26px 28px;margin-bottom:36px;max-width:720px}
+.welcome h2{margin:0 0 6px;font-size:26px;color:var(--ink);font-weight:800}
+.welcome p{font-family:var(--text);margin:0 0 16px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:10px;background:var(--c);font-weight:700;font-size:15px;cursor:pointer;user-select:none;border:2px solid transparent}
+.chip input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
+.chip.dark{color:#fff}
+
+/* Subject header */
+.subject-head{border-radius:18px;padding:26px 28px 22px;background:var(--c);margin-bottom:26px;position:relative}
+.subject-head.dark{color:#fff}
+.subject-head h1{margin:0;font-size:40px;font-weight:800;letter-spacing:-.025em;line-height:1.05}
+.subject-head p{margin:6px 0 0;font-weight:600;opacity:.8}
+.subject-head .tools{position:absolute;top:18px;right:18px;display:flex;gap:6px}
+.subject-head .tools .icon-btn{color:inherit;background:rgba(255,255,255,.35)}
+.subject-head.dark .tools .icon-btn{background:rgba(255,255,255,.18)}
+.seg{display:inline-flex;background:#E6E9F6;border-radius:12px;padding:4px;margin-bottom:22px}
+.seg a{padding:8px 16px;border-radius:9px;text-decoration:none;font-weight:700;font-size:15px;color:var(--muted)}
+.seg a.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(20,31,107,.15)}
+
+/* Week */
+.week{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.day h3{margin:0 0 8px;font-size:17px;font-weight:750;color:var(--ink);padding-bottom:6px;border-bottom:3px solid var(--ink)}
+.day.is-today h3{color:var(--late);border-color:var(--late)}
+.class{background:#fff;border-radius:10px;padding:9px 10px 9px 14px;margin-bottom:8px;position:relative;cursor:pointer;border:1px solid var(--rule);overflow:hidden}
+.class::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:var(--c)}
+.class b{display:block;font-size:15px;line-height:1.25}
+.class span{font-size:13.5px;color:var(--muted)}
+.day .add{width:100%;border:1.5px dashed var(--seyes-strong);background:none;border-radius:10px;padding:8px;color:var(--ink);font-weight:600;font-size:14px}
+
+/* Notes table */
+.grades{width:100%;border-collapse:collapse}
+.grades td{padding:9px 6px;border-bottom:1px solid var(--rule);font-size:16px}
+.grades td.v{font-weight:750;text-align:right;white-space:nowrap}
+.grades td.c{color:var(--muted);text-align:right;font-size:14px;white-space:nowrap}
+.subject-avg{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 6px}
+.subject-avg h3{margin:0;font-size:20px;font-weight:750;display:flex;align-items:center;gap:10px}
+.subject-avg h3 i{width:14px;height:14px;border-radius:4px;background:var(--c);display:inline-block}
+
+/* ---------- Editor (papier Seyès) ---------- */
+.editor-top{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.editor-top .crumb{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;background:var(--c);padding:6px 12px;border-radius:9px;font-size:15px}
+.editor-top .crumb.dark{color:#fff}
+.editor-top .crumb svg{width:18px;height:18px;flex:none}
+.editor-top .spacer{flex:1}
+.saved{font-size:14px;color:var(--muted)}
+.toolbar{position:sticky;top:calc(8px + var(--safe-t));z-index:5;display:flex;gap:4px;flex-wrap:wrap;background:var(--ink);padding:6px;border-radius:14px;margin-bottom:14px;box-shadow:0 6px 18px rgba(20,31,107,.18)}
+.toolbar button{background:none;border:0;color:#fff;min-width:40px;height:38px;border-radius:9px;font-weight:700;font-size:15px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center}
+.toolbar button:hover,.toolbar button.on{background:rgba(255,255,255,.16)}
+.toolbar .sep{width:1px;background:rgba(255,255,255,.2);margin:6px 4px}
+.toolbar svg{width:18px;height:18px}
+.sheet{background-color:#fff;border-radius:6px 18px 18px 6px;box-shadow:0 1px 0 var(--rule),0 14px 40px rgba(20,31,107,.08);
+  --m:72px;
+  background-image:
+    linear-gradient(90deg,transparent calc(var(--m) - 1px),var(--margin) calc(var(--m) - 1px),var(--margin) calc(var(--m) + 1px),transparent calc(var(--m) + 1px)),
+    repeating-linear-gradient(180deg,transparent 0 31px,var(--seyes-strong) 31px 32px),
+    repeating-linear-gradient(90deg,transparent 0 31px,var(--seyes-v) 31px 32px),
+    repeating-linear-gradient(180deg,transparent 0 7px,var(--seyes) 7px 8px);
+  background-position:0 0, 0 -8px, var(--m) 0, 0 -8px;
+  padding:32px 40px 96px calc(var(--m) + 18px);min-height:70vh}
+.sheet .title{display:block;width:100%;border:0;background:transparent;font-family:var(--ui);font-weight:800;font-size:30px;line-height:64px;height:64px;color:var(--ink);letter-spacing:-.02em;padding:0;outline:none}
+.sheet .meta{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:0;align-items:center;line-height:32px;font-size:15px;color:var(--muted);margin-bottom:32px}
+.sheet .meta > *{height:32px}
+.sheet .meta input{border:0;background:transparent;color:var(--muted);font-size:15px;padding:0}
+#ed{outline:none;font-family:var(--text);font-size:18px;line-height:32px;min-height:50vh;color:#1E2350;caret-color:var(--margin);overflow-wrap:break-word}
+#ed:empty::before{content:attr(data-ph);color:#A3AACB;font-style:italic}
+#ed p,#ed div{margin:0}
+#ed h2{font-family:var(--ui);font-size:25px;line-height:32px;padding-top:32px;margin:0;color:var(--ink);font-weight:800;letter-spacing:-.01em}
+#ed h3{font-family:var(--ui);font-size:20px;line-height:32px;margin:0;color:var(--ink);font-weight:750;text-decoration:underline;text-decoration-color:var(--margin);text-decoration-thickness:2px;text-underline-offset:5px}
+#ed ul,#ed ol{margin:0;padding-left:28px}
+#ed mark,#ed span[style*="background"]{background:var(--hl);color:inherit;padding:0 2px;border-radius:3px}
+#ed b,#ed strong{font-weight:700;color:#141B45}
+#ed blockquote{margin:0;padding-left:16px;border-left:4px solid var(--seyes-strong);font-style:italic}
+#ed table{border-collapse:collapse;margin:0}
+#ed td,#ed th{border:1px solid var(--seyes-strong);padding:0 8px}
+#ed img{max-width:100%}
+
+/* Search */
+.search{display:flex;gap:10px;margin-bottom:22px}
+.search input{flex:1;font-size:20px;padding:14px 16px;border-radius:14px;border:2px solid var(--ink);background:#fff;outline:none}
+.hit mark{background:var(--hl);color:inherit}
+
+/* Settings */
+.panel{background:#fff;border:1px solid var(--rule);border-radius:16px;padding:22px 24px;margin-bottom:22px;max-width:760px}
+.panel h2{margin:0 0 4px;font-size:21px;font-weight:750}
+.panel > p{margin:0 0 16px;color:var(--muted);font-family:var(--text);font-size:16px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label{font-weight:650;font-size:15px}
+.field input,.field select,.field textarea{border:1.5px solid #C9CFE6;border-radius:10px;padding:10px 12px;background:#fff;font-size:16px;width:100%}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 3px rgba(29,43,143,.15)}
+.field .hint{font-size:13.5px;color:var(--muted)}
+.fields2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.steps{font-family:var(--text);font-size:16px;padding-left:22px;margin:0 0 14px}
+.steps li{margin-bottom:8px}
+pre.sql{background:#F1F3FA;border-radius:10px;padding:12px 14px;font-size:12.5px;overflow:auto;max-height:220px;white-space:pre-wrap}
+details summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.msg{font-size:15px;margin:8px 0 0;font-weight:600}
+.msg.err{color:var(--late)}.msg.ok{color:var(--ok)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches label{width:36px;height:36px;border-radius:10px;background:var(--c);cursor:pointer;display:grid;place-items:center;border:3px solid transparent}
+.swatches input{position:absolute;opacity:0;pointer-events:none}
+.swatches input:checked + span{width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--graphite)}
+
+/* Modal */
+dialog{border:0;border-radius:20px;padding:0;width:min(520px,calc(100vw - 28px));box-shadow:0 30px 80px rgba(20,31,107,.35);color:var(--graphite)}
+dialog::backdrop{background:rgba(20,31,107,.35)}
+dialog form{padding:24px 24px 20px}
+dialog h2{margin:0 0 16px;font-size:24px;font-weight:800;color:var(--ink)}
+dialog .foot{display:flex;justify-content:flex-end;gap:10px;margin-top:8px;flex-wrap:wrap}
+dialog .foot .left{margin-right:auto}
+dialog p.q{font-family:var(--text);margin:0 0 16px}
+
+.toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%);background:var(--graphite);color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;font-size:15px;z-index:100;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+
+/* ---------- Tablet portrait & phone ---------- */
+@media (max-width: 899px){
+  #rail{display:none}
+  #main{margin-left:0;padding:calc(76px + var(--safe-t)) 18px calc(96px + var(--safe-b))}
+  #topbar{display:flex;position:fixed;top:0;left:0;right:0;z-index:20;background:var(--ink);color:#fff;align-items:center;gap:10px;padding:calc(10px + var(--safe-t)) 12px 10px 16px}
+  #topbar .brand{padding:0;font-size:22px;flex:1}
+  #topbar .brand img{width:28px;height:28px}
+  #topbar .icon-btn{color:#fff}
+  #topbar .icon-btn svg{width:22px;height:22px}
+  #tabbar{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--rule);padding:6px 4px calc(6px + var(--safe-b))}
+  #tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;font-size:12px;font-weight:650;color:var(--muted);padding:4px 0;border-radius:10px}
+  #tabbar a svg{width:24px;height:24px}
+  #tabbar a.on{color:var(--ink)}
+  #tabbar a.on svg{stroke-width:2.4}
+  .grid2{grid-template-columns:1fr}
+  h1.page-title{font-size:32px}
+  .week{grid-template-columns:1fr 1fr}
+  .toolbar{top:calc(66px + var(--safe-t));flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .toolbar::-webkit-scrollbar{display:none}
+  .toolbar button{flex:none}
+}
+@media (max-width: 560px){
+  .week{grid-template-columns:1fr}
+  .sheet{--m:34px;padding:32px 16px 80px calc(var(--m) + 12px)}
+  .sheet .title{font-size:24px}
+  .subject-head h1{font-size:30px}
+  .fields2{grid-template-columns:1fr}
+  .welcome{padding:20px}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important}}
+@media print{#rail,#topbar,#tabbar,.toolbar,.editor-top{display:none !important}#main{margin:0;padding:0}.sheet{box-shadow:none}}
+</style>
+</head>
+<body>
+
+<aside id="rail" aria-label="Navigation">
+  <a class="brand" href="#/"><img src="icon-192.png" alt="">Cahier</a>
+  <nav class="rail-nav" id="railnav"></nav>
+  <div class="rail-sub"><span>Matières</span><button type="button" data-act="add-subject" aria-label="Ajouter une matière">+</button></div>
+  <div class="tabs" id="railtabs"></div>
+  <div class="rail-foot">
+    <nav class="rail-nav"><a href="#/reglages" data-route="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Réglages</a></nav>
+    <button class="sync" type="button" data-act="sync-now"><span class="dot"></span><span class="sync-text">Sur cet appareil</span></button>
+  </div>
+</aside>
+
+<header id="topbar">
+  <a class="brand" href="#/"><img src="icon-192.png" alt="">Cahier</a>
+  <button class="icon-btn" type="button" data-act="sync-now" aria-label="Synchroniser"><span class="dot" style="width:11px;height:11px"></span></button>
+  <a class="icon-btn" href="#/recherche" aria-label="Rechercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a>
+  <a class="icon-btn" href="#/reglages" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></a>
+</header>
+
+<main id="main"><div class="wrap" id="view"></div></main>
+
+<nav id="tabbar" aria-label="Navigation"></nav>
+
+<dialog id="modal"></dialog>
+
+<script>
+"use strict";
+/* =========================================================
+   Cahier — cours, devoirs, emploi du temps, examens, notes.
+   Tout est enregistré sur l'appareil (IndexedDB) et
+   synchronisé quand une connexion est disponible.
+   ========================================================= */
+
+/* ---------- Petites aides ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const todayISO = () => iso(new Date());
+const parseISO = (s) => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+const fmtDate = (s, opts = { weekday: "short", day: "numeric", month: "short" }) => s ? parseISO(s).toLocaleDateString("fr-FR", opts) : "";
+const fmtLong = (d) => d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const num = (n, d = 1) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const daysUntil = (s) => Math.round((parseISO(s) - parseISO(todayISO())) / 86400000);
+const whenLabel = (s) => { const n = daysUntil(s); if (n === 0) return "aujourd'hui"; if (n === 1) return "demain"; if (n === -1) return "hier"; if (n < 0) return `il y a ${-n} jours`; if (n < 7) return cap(fmtDate(s, { weekday: "long" })).toLowerCase(); return fmtDate(s, { day: "numeric", month: "short" }); };
+const textOf = (html) => { const d = document.createElement("div"); d.innerHTML = String(html || "").replace(/<\/(p|h[1-6]|li|div|blockquote|tr)>|<br\s*\/?>/gi, " $&"); return (d.textContent || "").replace(/\s+/g, " ").trim(); };
+
+const COLORS = ["#F2C230", "#3E9B5B", "#E46A9B", "#3A7BD5", "#F08A3E", "#8A5CC9", "#2BB3B1", "#D9463B", "#97B83A", "#6B7280"];
+const DARK = new Set(["#3E9B5B", "#3A7BD5", "#8A5CC9", "#D9463B", "#6B7280"]);
+const isDark = (c) => DARK.has(c);
+
+const ICON = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>',
+  ul: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>',
+  ol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1.5v4M3.8 9h3M3.8 13.5c.4-.8 2.8-.8 2.8.6 0 1-2.8 1.6-2.8 3h2.9" stroke-width="1.6"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>',
+  print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3h10v6M7 18H4v-7h16v7h-3M7 14h10v7H7z"/></svg>',
+};
+
+/* ---------- Stockage local (IndexedDB, repli en mémoire) ---------- */
+const mem = { items: new Map(), meta: new Map() };
+let idb = null;
+
+function openDB() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open("cahier", 1);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        if (!d.objectStoreNames.contains("items")) d.createObjectStore("items", { keyPath: "id" });
+        if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta");
+      };
+      req.onsuccess = () => { idb = req.result; resolve(); };
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+    } catch (e) { resolve(); }
+  });
+}
+function loadAll() {
+  if (!idb) return Promise.resolve();
+  return new Promise((resolve) => {
+    try {
+      const tx = idb.transaction(["items", "meta"]);
+      tx.objectStore("items").openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { mem.items.set(c.value.id, c.value); c.continue(); } };
+      tx.objectStore("meta").openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { mem.meta.set(c.key, c.value); c.continue(); } };
+      tx.oncomplete = resolve; tx.onerror = resolve; tx.onabort = resolve;
+    } catch (e) { resolve(); }
+  });
+}
+function persist(item) {
+  mem.items.set(item.id, item);
+  if (idb) { try { idb.transaction("items", "readwrite").objectStore("items").put(item); } catch (e) {} }
+}
+function setMeta(k, v) {
+  mem.meta.set(k, v);
+  if (idb) { try { idb.transaction("meta", "readwrite").objectStore("meta").put(v, k); } catch (e) {} }
+}
+const getMeta = (k, d) => (mem.meta.has(k) ? mem.meta.get(k) : d);
+
+/* ---------- Données ---------- */
+function put(kind, data, id) {
+  const prev = id ? mem.items.get(id) : null;
+  const item = { id: id || uid(), kind, data: { ...(prev ? prev.data : {}), ...data }, updatedAt: Date.now(), deleted: false, dirty: true };
+  persist(item);
+  scheduleSync();
+  return item;
+}
+function remove(id) {
+  const it = mem.items.get(id);
+  if (!it) return;
+  persist({ ...it, deleted: true, updatedAt: Date.now(), dirty: true });
+  scheduleSync();
+}
+const get = (id) => { const i = mem.items.get(id); return i && !i.deleted ? i : null; };
+const list = (kind) => [...mem.items.values()].filter((i) => i.kind === kind && !i.deleted);
+const subjects = () => list("matiere").sort((a, b) => (a.data.ordre ?? 0) - (b.data.ordre ?? 0) || a.data.nom.localeCompare(b.data.nom, "fr"));
+const subj = (id) => get(id) || { id: "", data: { nom: "Sans matière", couleur: "#C9CFE6" } };
+const subjColor = (id) => subj(id).data.couleur || "#C9CFE6";
+const of = (kind, matiereId) => list(kind).filter((i) => i.data.matiereId === matiereId);
+
+function average(matiereId) {
+  const g = of("note", matiereId).filter((n) => n.data.sur > 0 && n.data.valeur !== "" && n.data.valeur != null);
+  let s = 0, w = 0;
+  for (const n of g) { const c = Number(n.data.coef) || 1; s += (Number(n.data.valeur) / Number(n.data.sur)) * 20 * c; w += c; }
+  return w ? s / w : null;
+}
+function generalAverage() {
+  let s = 0, w = 0;
+  for (const m of subjects()) { const a = average(m.id); if (a == null) continue; const c = Number(m.data.coef) || 1; s += a * c; w += c; }
+  return w ? s / w : null;
+}
+
+/* ---------- Synchronisation (Supabase, gratuit) ---------- */
+const SB = {
+  get url() { return (getMeta("sb_url", "") || "").replace(/\/+$/, ""); },
+  get key() { return getMeta("sb_key", ""); },
+  get session() { return getMeta("sb_session", null); },
+};
+let syncing = false, syncTimer = null, lastSyncError = "";
+
+async function sbAuth(path, body) {
+  const r = await fetch(`${SB.url}/auth/v1/${path}`, { method: "POST", headers: { apikey: SB.key, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(frError(j.error_description || j.msg || j.message || j.error || `Erreur ${r.status}`));
+  return j;
+}
+function frError(m) {
+  const s = String(m);
+  if (/Invalid login credentials/i.test(s)) return "E-mail ou mot de passe incorrect.";
+  if (/Email not confirmed/i.test(s)) return "Ton adresse n'est pas encore confirmée : clique sur le lien reçu par e-mail.";
+  if (/already registered/i.test(s)) return "Un compte existe déjà avec cet e-mail : utilise « Se connecter ».";
+  if (/Password should be/i.test(s)) return "Le mot de passe doit faire au moins 6 caractères.";
+  if (/Failed to fetch|NetworkError|Load failed/i.test(s)) return "Impossible de joindre le serveur. Vérifie l'adresse du projet et ta connexion.";
+  if (/relation .*items.* does not exist|Could not find the table/i.test(s)) return "La table « items » n'existe pas encore : colle le script de l'étape 3 dans Supabase.";
+  return s;
+}
+function storeSession(j) {
+  setMeta("sb_session", { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + ((j.expires_in || 3600) - 60) * 1000, email: j.user && j.user.email });
+}
+async function accessToken() {
+  const s = SB.session;
+  if (!s) return null;
+  if (Date.now() < s.exp) return s.access;
+  const j = await sbAuth("token?grant_type=refresh_token", { refresh_token: s.refresh });
+  storeSession(j);
+  return j.access_token;
+}
+const pendingCount = () => [...mem.items.values()].filter((i) => i.dirty).length;
+const syncReady = () => !!(SB.url && SB.key && SB.session);
+
+function scheduleSync() {
+  updateSyncBadge();
+  if (!syncReady()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, 2500);
+}
+
+async function sync({ quiet = true } = {}) {
+  if (syncing) return;
+  if (!syncReady()) { updateSyncBadge(); if (!quiet) toast("La synchro n'est pas encore activée : va dans Réglages."); return; }
+  if (!navigator.onLine) { updateSyncBadge(); if (!quiet) toast("Pas de connexion : tout est gardé sur cet appareil."); return; }
+  syncing = true; updateSyncBadge();
+  let changed = new Set();
+  try {
+    const t = await accessToken();
+    const h = { apikey: SB.key, Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
+
+    // 1. Récupérer ce qui a changé ailleurs
+    let cursor = getMeta("sb_cursor", "1970-01-01T00:00:00Z");
+    for (;;) {
+      const r = await fetch(`${SB.url}/rest/v1/items?select=id,kind,data,updated_at,deleted,server_at&server_at=gt.${encodeURIComponent(cursor)}&order=server_at.asc&limit=500`, { headers: h });
+      if (!r.ok) throw new Error(frError(await r.text()));
+      const rows = await r.json();
+      for (const row of rows) {
+        const loc = mem.items.get(row.id);
+        if (!loc || Number(row.updated_at) >= loc.updatedAt) {
+          if (!loc || Number(row.updated_at) > loc.updatedAt || loc.dirty) changed.add(row.id);
+          persist({ id: row.id, kind: row.kind, data: row.data || {}, updatedAt: Number(row.updated_at), deleted: !!row.deleted, dirty: false });
+        } else if (!loc.dirty) {
+          persist({ ...loc, dirty: true });
+        }
+        cursor = row.server_at;
+      }
+      if (rows.length < 500) break;
+    }
+    setMeta("sb_cursor", cursor);
+
+    // 2. Envoyer ce qui a changé ici
+    const dirty = [...mem.items.values()].filter((i) => i.dirty);
+    for (let k = 0; k < dirty.length; k += 200) {
+      const batch = dirty.slice(k, k + 200);
+      const r = await fetch(`${SB.url}/rest/v1/items?on_conflict=id`, {
+        method: "POST",
+        headers: { ...h, Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify(batch.map((i) => ({ id: i.id, kind: i.kind, data: i.data, updated_at: i.updatedAt, deleted: i.deleted }))),
+      });
+      if (!r.ok) throw new Error(frError(await r.text()));
+      for (const i of batch) { const cur = mem.items.get(i.id); if (cur && cur.updatedAt === i.updatedAt) persist({ ...cur, dirty: false }); }
+    }
+    setMeta("sb_last", Date.now());
+    lastSyncError = "";
+    if (!quiet) toast("Synchronisé.");
+  } catch (e) {
+    lastSyncError = frError(e.message || e);
+    if (!quiet) toast(lastSyncError);
+  } finally {
+    syncing = false;
+    updateSyncBadge();
+    if (changed.size) refreshAfterSync(changed);
+  }
+}
+function refreshAfterSync(changed) {
+  const r = route();
+  if (r.name === "cours") {
+    const ed = $("#ed");
+    const editing = ed && (document.activeElement === ed || document.activeElement === $(".sheet .title"));
+    if (changed.has(r.id) && !editing) render();
+    renderChrome();
+    return;
+  }
+  if (document.querySelector("dialog[open]")) { renderChrome(); return; }
+  render();
+}
+function updateSyncBadge() {
+  const pend = pendingCount();
+  let cls = "", txt = "Sur cet appareil";
+  if (syncReady()) {
+    if (syncing) { cls = "busy"; txt = "Synchronisation…"; }
+    else if (!navigator.onLine) { cls = "wait"; txt = pend ? `Hors ligne · ${pend} en attente` : "Hors ligne"; }
+    else if (lastSyncError) { cls = "err"; txt = "Synchro en échec"; }
+    else if (pend) { cls = "wait"; txt = `${pend} modification${pend > 1 ? "s" : ""} en attente`; }
+    else { cls = "ok"; const l = getMeta("sb_last", 0); txt = l ? `Synchronisé à ${new Date(l).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : "Synchronisé"; }
+  }
+  $$(".dot").forEach((d) => { d.className = "dot " + cls; });
+  $$(".sync-text").forEach((t) => (t.textContent = txt));
+  $$("[data-act='sync-now']").forEach((b) => b.setAttribute("title", lastSyncError || txt));
+}
+
+/* ---------- Navigation ---------- */
+function route() {
+  const h = location.hash.replace(/^#\/?/, "");
+  const [name, id] = h.split("/");
+  return { name: name || "accueil", id: id ? decodeURIComponent(id) : "" };
+}
+const go = (h) => { location.hash = h; };
+
+const NAV = [
+  ["accueil", "#/", "Accueil", "home"],
+  ["recherche", "#/recherche", "Rechercher", "search"],
+  ["devoirs", "#/devoirs", "Devoirs", "check"],
+  ["edt", "#/edt", "Emploi du temps", "cal"],
+  ["examens", "#/examens", "Examens", "flag"],
+  ["notes", "#/notes", "Notes et moyennes", "chart"],
+];
+const TABBAR = [
+  ["accueil", "#/", "Accueil", "home"],
+  ["matieres", "#/matieres", "Matières", "book"],
+  ["devoirs", "#/devoirs", "Devoirs", "check"],
+  ["edt", "#/edt", "Agenda", "cal"],
+  ["notes", "#/notes", "Notes", "chart"],
+];
+
+function renderChrome() {
+  const r = route();
+  const activeName = r.name === "examens" ? "examens" : r.name;
+  $("#railnav").innerHTML = NAV.map(([n, h, l, i]) => `<a href="${h}" class="${activeName === n ? "on" : ""}">${ICON[i]}${l}</a>`).join("");
+  $$("#rail .rail-foot a[data-route]").forEach((a) => a.classList.toggle("on", r.name === a.dataset.route));
+  const openSubject = r.name === "matiere" ? r.id : r.name === "cours" ? (get(r.id)?.data.matiereId || "") : "";
+  $("#railtabs").innerHTML = subjects().map((m) => `<a class="tab ${isDark(m.data.couleur) ? "dark" : ""} ${openSubject === m.id ? "on" : ""}" style="--c:${m.data.couleur}" href="#/matiere/${m.id}">${esc(m.data.nom)}</a>`).join("") || `<p style="padding:0 6px;color:#AEB7EE;font-size:14px;margin:0">Aucune matière pour l'instant.</p>`;
+  const tabActive = ["matiere", "cours", "matieres"].includes(r.name) ? "matieres" : r.name === "examens" ? "edt" : r.name;
+  $("#tabbar").innerHTML = TABBAR.map(([n, h, l, i]) => `<a href="${h}" class="${tabActive === n ? "on" : ""}">${ICON[i]}<span>${l}</span></a>`).join("");
+  updateSyncBadge();
+}
+
+function render() {
+  const r = route();
+  const v = $("#view");
+  closeEditor();
+  const views = { accueil: viewHome, devoirs: viewDevoirs, edt: viewEdt, examens: viewExamens, notes: viewNotes, matieres: viewMatieres, matiere: viewMatiere, cours: viewCours, recherche: viewSearch, reglages: viewSettings };
+  (views[r.name] || viewHome)(v, r.id);
+  renderChrome();
+}
+
+/* ---------- Accueil ---------- */
+function viewHome(v) {
+  const now = new Date();
+  const name = getMeta("prenom", "Paolo");
+  const subs = subjects();
+  const todos = list("devoir").filter((d) => !d.data.fait).sort((a, b) => (a.data.echeance || "9").localeCompare(b.data.echeance || "9"));
+  const late = todos.filter((d) => d.data.echeance && daysUntil(d.data.echeance) < 0);
+  const week = todos.filter((d) => d.data.echeance && daysUntil(d.data.echeance) >= 0 && daysUntil(d.data.echeance) <= 7);
+  const exams = list("examen").filter((e) => e.data.date && daysUntil(e.data.date) >= 0).sort((a, b) => a.data.date.localeCompare(b.data.date));
+
+  // Phrase d'accueil
+  const bits = [];
+  if (late.length) bits.push(`${late.length} devoir${late.length > 1 ? "s" : ""} en retard`);
+  if (week.length) bits.push(`${week.length} devoir${week.length > 1 ? "s" : ""} à rendre cette semaine`);
+  let sentence = bits.length ? `Tu as ${bits.join(" et ")}` : "Aucun devoir pour les sept prochains jours";
+  if (exams.length) { const n = daysUntil(exams[0].data.date); sentence += `, et ${n === 0 ? "un examen aujourd'hui" : n === 1 ? "un examen demain" : `ton prochain examen est dans ${n} jours`}`; }
+  sentence += ".";
+
+  // Créneaux du jour (ou du prochain jour de cours)
+  const slots = list("creneau");
+  let dayIdx = now.getDay(), offset = 0;
+  const hasDay = (d) => slots.some((s) => Number(s.data.jour) === d);
+  if (slots.length) { while (!hasDay(dayIdx) && offset < 7) { dayIdx = (dayIdx + 1) % 7; offset++; } }
+  const todaySlots = slots.filter((s) => Number(s.data.jour) === dayIdx).sort((a, b) => a.data.debut.localeCompare(b.data.debut));
+  const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const dayLabel = offset === 0 ? "Aujourd'hui" : offset === 1 ? "Demain" : DAYS[dayIdx];
+
+  v.innerHTML = `
+    <div class="today-head"><div>
+      <h1 class="page-title">${cap(fmtLong(now))}</h1>
+      <p class="lede">Bonjour ${esc(name)}. ${subs.length ? sentence : "Commence par créer tes matières, ensuite tout s'organise autour."}</p>
+    </div>
+    ${subs.length ? `<button class="btn" data-act="new-cours">${ICON.pen}Prendre des notes</button>` : ""}</div>
+
+    ${subs.length ? "" : welcomeBlock()}
+
+    <div class="grid2">
+      <section class="block">
+        <h2 class="sec">${dayLabel}${offset === 0 ? "" : ` <span style="font-weight:500;color:var(--muted);font-size:15px">pas de cours aujourd'hui</span>`}<a href="#/edt">Emploi du temps</a></h2>
+        ${todaySlots.length ? `<div>${todaySlots.map((s) => {
+          const m = subj(s.data.matiereId);
+          const state = offset === 0 ? (hm >= s.data.debut && hm < s.data.fin ? "now" : hm >= s.data.fin ? "past" : "") : "";
+          return `<div class="slot ${state}" style="--c:${m.data.couleur}">
+            <div class="h">${esc(s.data.debut)}<small>${esc(s.data.fin)}</small></div><div class="mark"></div>
+            <div><div class="t" style="font-weight:700">${esc(m.data.nom)}${s.data.type ? ` <span style="font-weight:500;color:var(--muted)">· ${esc(s.data.type)}</span>` : ""}</div><div class="s" style="font-size:14.5px;color:var(--muted)">${esc(s.data.salle || "")}</div></div>
+            <button class="btn small ${state === "now" ? "" : "ghost"}" data-act="notes-for" data-id="${m.id}">Notes</button></div>`;
+        }).join("")}</div>` : `<div class="empty">Ton emploi du temps est vide.<br><a class="btn small ghost" href="#/edt">Ajouter mes cours de la semaine</a></div>`}
+      </section>
+
+      <section class="block">
+        <h2 class="sec">À rendre<button data-act="add-devoir">Ajouter</button></h2>
+        ${todos.length ? `<ul class="list">${todos.slice(0, 7).map(devoirRow).join("")}</ul>${todos.length > 7 ? `<p style="margin:10px 0 0"><a href="#/devoirs" style="color:var(--ink);font-weight:650">Voir les ${todos.length} devoirs</a></p>` : ""}` : `<div class="empty">Rien à rendre. Quand un prof donne un devoir, note-le ici.</div>`}
+      </section>
+
+      <section class="block">
+        <h2 class="sec">Examens à venir<a href="#/examens">Tout voir</a></h2>
+        ${exams.length ? `<ul class="list">${exams.slice(0, 4).map(examRow).join("")}</ul>` : `<div class="empty">Aucun examen prévu.<br><button class="btn small ghost" data-act="add-examen">Ajouter un examen</button></div>`}
+      </section>
+
+      <section class="block">
+        <h2 class="sec">Moyennes<a href="#/notes">Détail</a></h2>
+        ${avgBlock()}
+      </section>
+    </div>
+    ${recentCours()}`;
+}
+
+function welcomeBlock() {
+  const sugg = ["Histoire moderne", "Histoire contemporaine", "Égypte antique", "Hiéroglyphes", "Sociologie des médias", "Économie des médias", "Anglais", "Chinois"];
+  return `<div class="welcome">
+    <h2>Tes matières</h2>
+    <p>Coche celles que tu suis : chacune aura son intercalaire de couleur. Tu pourras les renommer ou en ajouter d'autres ensuite.</p>
+    <div class="chips">${sugg.map((s, i) => { const c = COLORS[i % COLORS.length]; return `<label class="chip ${isDark(c) ? "dark" : ""}" style="--c:${c}"><input type="checkbox" value="${esc(s)}" data-color="${c}" ${i < 7 ? "checked" : ""}>${esc(s)}</label>`; }).join("")}</div>
+    <div class="row-actions" style="margin:0"><button class="btn" data-act="create-suggested">Créer ces matières</button><button class="btn ghost" data-act="add-subject">Créer une autre matière</button></div>
+  </div>`;
+}
+
+function recentCours() {
+  const cs = list("cours").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+  if (!cs.length) return "";
+  return `<section class="block"><h2 class="sec">Derniers cours modifiés</h2><ul class="list">${cs.map(coursRow).join("")}</ul></section>`;
+}
+
+function avgBlock() {
+  const subs = subjects().map((m) => [m, average(m.id)]).filter(([, a]) => a != null);
+  if (!subs.length) return `<div class="empty">Aucune note pour l'instant.<br><button class="btn small ghost" data-act="add-note">Ajouter une note</button></div>`;
+  const g = generalAverage();
+  return `<div class="general"><span class="big-n">${num(g, 2)}</span><span style="color:var(--muted);font-weight:600">de moyenne générale</span></div>
+    <ul class="list avg-list">${subs.map(([m, a]) => `<li class="item" style="--c:${m.data.couleur}"><span class="mark"></span><div class="body"><div class="t">${esc(m.data.nom)}</div></div><div class="right"><span class="big-n" style="font-size:22px;color:${a < 10 ? "var(--late)" : "var(--ink)"}">${num(a, 2)}</span></div><a class="cover" href="#/notes" aria-label="Notes de ${esc(m.data.nom)}"></a></li>`).join("")}</ul>`;
+}
+
+/* ---------- Lignes réutilisables ---------- */
+function devoirRow(d) {
+  const m = subj(d.data.matiereId);
+  const n = d.data.echeance ? daysUntil(d.data.echeance) : null;
+  const late = !d.data.fait && n != null && n < 0;
+  const when = d.data.echeance ? `Pour ${whenLabel(d.data.echeance)}` : "Sans date";
+  return `<li class="item ${d.data.fait ? "done" : ""}" style="--c:${m.data.couleur}">
+    <input type="checkbox" class="check act" data-act="toggle-devoir" data-id="${d.id}" ${d.data.fait ? "checked" : ""} aria-label="Marquer comme fait">
+    <span class="mark"></span>
+    <div class="body"><div class="t">${esc(d.data.titre)}</div><div class="s ${late ? "late" : ""}">${esc(m.data.nom)} · ${late ? "En retard, " + whenLabel(d.data.echeance) : when}</div>${d.data.details ? `<div class="s">${esc(d.data.details)}</div>` : ""}</div>
+    <button class="icon-btn act" data-act="edit-devoir" data-id="${d.id}" aria-label="Modifier">${ICON.pen}</button>
+  </li>`;
+}
+function examRow(e) {
+  const m = subj(e.data.matiereId);
+  const n = daysUntil(e.data.date);
+  return `<li class="item" style="--c:${m.data.couleur}"><span class="mark"></span>
+    <div class="body"><div class="t">${esc(e.data.titre)}</div><div class="s">${esc(m.data.nom)} · ${cap(fmtDate(e.data.date, { weekday: "long", day: "numeric", month: "long" }))}${e.data.heure ? " à " + esc(e.data.heure) : ""}${e.data.lieu ? " · " + esc(e.data.lieu) : ""}</div></div>
+    <div class="count ${n <= 3 && n >= 0 ? "soon" : ""}">${n < 0 ? "fait" : n === 0 ? "auj." : n}<small>${n < 0 ? "" : n === 0 ? "" : n === 1 ? "jour" : "jours"}</small></div>
+    <button class="icon-btn act" data-act="edit-examen" data-id="${e.id}" aria-label="Modifier">${ICON.pen}</button></li>`;
+}
+function coursRow(c) {
+  const m = subj(c.data.matiereId);
+  const ex = textOf(c.data.html).slice(0, 110);
+  return `<li class="item" style="--c:${m.data.couleur}"><span class="mark"></span>
+    <div class="body"><div class="t">${esc(c.data.titre || "Sans titre")}</div><div class="s">${esc(m.data.nom)} · ${c.data.date ? fmtDate(c.data.date, { day: "numeric", month: "long" }) : ""}${ex ? " · " + esc(ex) : ""}</div></div>
+    <a class="cover" href="#/cours/${c.id}" aria-label="Ouvrir ${esc(c.data.titre || "le cours")}"></a></li>`;
+}
+
+/* ---------- Matières ---------- */
+function viewMatieres(v) {
+  const subs = subjects();
+  v.innerHTML = `<h1 class="page-title">Matières</h1><p class="lede">Un intercalaire par matière, avec tous ses cours.</p>
+    ${subs.length ? "" : welcomeBlock()}
+    <ul class="list">${subs.map((m) => { const n = of("cours", m.id).length; return `<li class="item" style="--c:${m.data.couleur}"><span class="mark" style="width:14px"></span><div class="body"><div class="t">${esc(m.data.nom)}</div><div class="s">${n} cours${m.data.prof ? " · " + esc(m.data.prof) : ""}</div></div><a class="cover" href="#/matiere/${m.id}"></a></li>`; }).join("")}</ul>
+    <div class="row-actions" style="margin-top:18px"><button class="btn ghost" data-act="add-subject">${ICON.plus}Nouvelle matière</button></div>`;
+}
+
+function viewMatiere(v, id) {
+  const m = get(id);
+  if (!m) { v.innerHTML = `<p class="empty">Cette matière n'existe plus. <a href="#/">Retour à l'accueil</a></p>`; return; }
+  const cours = of("cours", id).sort((a, b) => (b.data.date || "").localeCompare(a.data.date || "") || b.updatedAt - a.updatedAt);
+  const devs = of("devoir", id).filter((d) => !d.data.fait).sort((a, b) => (a.data.echeance || "9").localeCompare(b.data.echeance || "9"));
+  const exs = of("examen", id).filter((e) => daysUntil(e.data.date) >= 0).sort((a, b) => a.data.date.localeCompare(b.data.date));
+  const avg = average(id);
+  const dark = isDark(m.data.couleur);
+  v.innerHTML = `
+    <header class="subject-head ${dark ? "dark" : ""}" style="--c:${m.data.couleur}">
+      <h1>${esc(m.data.nom)}</h1>
+      <p>${[m.data.prof, `${cours.length} cours`, avg != null ? `moyenne ${num(avg, 2)}` : ""].filter(Boolean).map(esc).join(" · ")}</p>
+      <div class="tools"><button class="icon-btn" data-act="edit-subject" data-id="${id}" aria-label="Modifier la matière">${ICON.pen}</button></div>
+    </header>
+    <div class="row-actions">
+      <button class="btn" data-act="notes-for" data-id="${id}" data-force="1">${ICON.pen}Nouveau cours</button>
+      <button class="btn ghost" data-act="import" data-id="${id}">Importer des cours</button>
+      <button class="btn ghost" data-act="add-devoir" data-id="${id}">Devoir</button>
+      <button class="btn ghost" data-act="add-examen" data-id="${id}">Examen</button>
+      <button class="btn ghost" data-act="add-note" data-id="${id}">Note</button>
+    </div>
+    <div class="grid2">
+      <section class="block"><h2 class="sec">Cours</h2>
+        ${cours.length ? `<ul class="list">${cours.map(coursRow).join("")}</ul>` : `<div class="empty">Pas encore de cours ici. Ouvre une nouvelle page pendant le prochain cours, ou importe tes anciens fichiers.</div>`}
+      </section>
+      <div>
+        <section class="block"><h2 class="sec">À rendre</h2>${devs.length ? `<ul class="list">${devs.map(devoirRow).join("")}</ul>` : `<div class="empty">Aucun devoir en attente.</div>`}</section>
+        <section class="block"><h2 class="sec">Examens</h2>${exs.length ? `<ul class="list">${exs.map(examRow).join("")}</ul>` : `<div class="empty">Aucun examen prévu.</div>`}</section>
+      </div>
+    </div>`;
+}
+
+/* ---------- Éditeur de cours ---------- */
+let edState = null;
+function closeEditor() {
+  if (edState) { flushSave(); edState = null; }
+}
+function viewCours(v, id) {
+  const c = get(id);
+  if (!c) { v.innerHTML = `<p class="empty">Ce cours n'existe plus. <a href="#/">Retour à l'accueil</a></p>`; return; }
+  const m = subj(c.data.matiereId);
+  v.innerHTML = `
+    <div class="editor-top">
+      <a class="crumb ${isDark(m.data.couleur) ? "dark" : ""}" style="--c:${m.data.couleur}" href="#/matiere/${m.id}">${ICON.back}${esc(m.data.nom)}</a>
+      <span class="spacer"></span>
+      <span class="saved" id="saved">Enregistré</span>
+      <button class="icon-btn" data-act="print" aria-label="Imprimer ou exporter en PDF">${ICON.print}</button>
+      <button class="icon-btn" data-act="delete-cours" data-id="${id}" aria-label="Supprimer ce cours">${ICON.trash}</button>
+    </div>
+    <div class="toolbar" role="toolbar" aria-label="Mise en forme">
+      <button type="button" data-cmd="h2" title="Titre">Titre</button>
+      <button type="button" data-cmd="h3" title="Sous-titre">Sous-titre</button>
+      <button type="button" data-cmd="p" title="Texte normal">Texte</button>
+      <span class="sep"></span>
+      <button type="button" data-cmd="bold" title="Gras"><b>G</b></button>
+      <button type="button" data-cmd="italic" title="Italique"><i style="font-family:var(--text)">I</i></button>
+      <button type="button" data-cmd="underline" title="Souligné"><u>S</u></button>
+      <button type="button" data-cmd="hl" title="Surligner"><span style="background:var(--hl);color:var(--graphite);padding:0 5px;border-radius:4px">Surligner</span></button>
+      <span class="sep"></span>
+      <button type="button" data-cmd="insertUnorderedList" title="Liste à puces" aria-label="Liste à puces">${ICON.ul}</button>
+      <button type="button" data-cmd="insertOrderedList" title="Liste numérotée" aria-label="Liste numérotée">${ICON.ol}</button>
+      <span class="sep"></span>
+      <button type="button" data-cmd="undo" title="Annuler" aria-label="Annuler">${ICON.undo}</button>
+      <button type="button" data-cmd="redo" title="Rétablir" aria-label="Rétablir">${ICON.redo}</button>
+    </div>
+    <article class="sheet">
+      <input class="title" id="title" value="${esc(c.data.titre || "")}" placeholder="Titre du cours" aria-label="Titre du cours">
+      <div class="meta">
+        <input type="date" id="cdate" value="${esc(c.data.date || todayISO())}" aria-label="Date du cours">
+        <select id="csub" aria-label="Matière" style="border:0;background:transparent;color:var(--muted);font-size:15px">${subjects().map((s) => `<option value="${s.id}" ${s.id === c.data.matiereId ? "selected" : ""}>${esc(s.data.nom)}</option>`).join("")}</select>
+        <span id="wc"></span>
+      </div>
+      <div id="ed" contenteditable="true" spellcheck="true" data-ph="Commence à écrire ton cours…">${c.data.html || ""}</div>
+    </article>`;
+  edState = { id, timer: null };
+  try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) {}
+  const ed = $("#ed");
+  const onChange = () => { $("#saved").textContent = "Modifications…"; clearTimeout(edState.timer); edState.timer = setTimeout(flushSave, 600); wordCount(); };
+  ed.addEventListener("input", onChange);
+  $("#title").addEventListener("input", onChange);
+  $("#cdate").addEventListener("change", flushSave);
+  $("#csub").addEventListener("change", () => { flushSave(); render(); });
+  ed.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const html = e.clipboardData.getData("text/html");
+    const txt = e.clipboardData.getData("text/plain");
+    if (html) document.execCommand("insertHTML", false, cleanHTML(html));
+    else document.execCommand("insertText", false, txt);
+  });
+  ed.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); flushSave(); }
+  });
+  $$(".toolbar button").forEach((b) => b.addEventListener("mousedown", (e) => e.preventDefault()));
+  $$(".toolbar button").forEach((b) => b.addEventListener("click", () => format(b.dataset.cmd)));
+  document.addEventListener("selectionchange", toolbarState);
+  wordCount();
+  if (!c.data.html) setTimeout(() => (c.data.titre ? ed.focus() : $("#title").focus()), 50);
+}
+function format(cmd) {
+  const ed = $("#ed");
+  if (document.activeElement !== ed) ed.focus();
+  if (cmd === "h2" || cmd === "h3" || cmd === "p") {
+    const cur = (document.queryCommandValue("formatBlock") || "").toLowerCase();
+    document.execCommand("formatBlock", false, cur === cmd && cmd !== "p" ? "<p>" : `<${cmd}>`);
+  } else if (cmd === "hl") {
+    const has = document.queryCommandValue("hiliteColor") || document.queryCommandValue("backColor");
+    const on = has && !/transparent|rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/.test(has);
+    document.execCommand("hiliteColor", false, on ? "transparent" : "#FFE36E");
+  } else {
+    document.execCommand(cmd, false, null);
+  }
+  ed.dispatchEvent(new Event("input"));
+  toolbarState();
+}
+function toolbarState() {
+  if (!edState) { document.removeEventListener("selectionchange", toolbarState); return; }
+  const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
+  $$(".toolbar button").forEach((b) => {
+    const c = b.dataset.cmd;
+    let on = false;
+    try {
+      if (c === "h2" || c === "h3") on = block === c;
+      else if (["bold", "italic", "underline", "insertUnorderedList", "insertOrderedList"].includes(c)) on = document.queryCommandState(c);
+    } catch (e) {}
+    b.classList.toggle("on", on);
+  });
+}
+function wordCount() {
+  const ed = $("#ed"); if (!ed) return;
+  const n = (ed.innerText || "").trim().split(/\s+/).filter(Boolean).length;
+  $("#wc").textContent = n ? `${n} mot${n > 1 ? "s" : ""}` : "";
+}
+function flushSave() {
+  if (!edState) return;
+  clearTimeout(edState.timer);
+  const ed = $("#ed"); if (!ed) return;
+  const c = get(edState.id); if (!c) return;
+  const data = { titre: $("#title").value.trim(), html: ed.innerHTML === "<p><br></p>" ? "" : ed.innerHTML, date: $("#cdate").value, matiereId: $("#csub").value };
+  if (data.titre === c.data.titre && data.html === c.data.html && data.date === c.data.date && data.matiereId === c.data.matiereId) { const s = $("#saved"); if (s) s.textContent = "Enregistré"; return; }
+  put("cours", data, c.id);
+  const s = $("#saved"); if (s) s.textContent = syncReady() && navigator.onLine ? "Enregistré" : "Enregistré sur cet appareil";
+}
+
+function newCours(matiereId, force) {
+  const t = todayISO();
+  if (!force) {
+    const ex = of("cours", matiereId).find((c) => c.data.date === t);
+    if (ex) return go(`#/cours/${ex.id}`);
+  }
+  const m = subj(matiereId);
+  const item = put("cours", { matiereId, titre: `${m.data.nom} — ${fmtDate(t, { day: "numeric", month: "long" })}`, date: t, html: "" });
+  go(`#/cours/${item.id}`);
+}
+
+/* Nettoyage du HTML importé ou collé */
+function cleanHTML(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const ALLOWED = { P: "p", H1: "h2", H2: "h2", H3: "h3", H4: "h3", H5: "h3", H6: "h3", UL: "ul", OL: "ol", LI: "li", B: "b", STRONG: "b", I: "i", EM: "i", U: "u", BR: "br", MARK: "mark", BLOCKQUOTE: "blockquote", TABLE: "table", TBODY: "tbody", THEAD: "thead", TR: "tr", TD: "td", TH: "th", SUP: "sup", SUB: "sub" };
+  const walk = (node) => {
+    let out = "";
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) { out += esc(n.textContent); continue; }
+      if (n.nodeType !== 1) continue;
+      if (["SCRIPT", "STYLE", "META", "LINK", "TITLE", "HEAD"].includes(n.tagName)) continue;
+      const inner = walk(n);
+      let tag = ALLOWED[n.tagName];
+      if (!tag && n.tagName === "DIV") tag = "p";
+      if (!tag && n.tagName === "SPAN") {
+        const st = n.getAttribute("style") || "";
+        let s = inner;
+        if (/font-weight:\s*(bold|[6-9]00)/i.test(st)) s = `<b>${s}</b>`;
+        if (/font-style:\s*italic/i.test(st)) s = `<i>${s}</i>`;
+        if (/background(-color)?:\s*(?!transparent|#fff|white|rgb\(255, ?255, ?255\))/i.test(st)) s = `<mark>${s}</mark>`;
+        out += s; continue;
+      }
+      if (!tag) { out += inner; continue; }
+      out += tag === "br" ? "<br>" : `<${tag}>${inner}</${tag}>`;
+    }
+    return out;
+  };
+  return walk(doc.body).replace(/<p>\s*<\/p>/g, "<p><br></p>");
+}
+
+/* ---------- Devoirs ---------- */
+function viewDevoirs(v) {
+  const all = list("devoir");
+  const todo = all.filter((d) => !d.data.fait).sort((a, b) => (a.data.echeance || "9").localeCompare(b.data.echeance || "9"));
+  const late = todo.filter((d) => d.data.echeance && daysUntil(d.data.echeance) < 0);
+  const soon = todo.filter((d) => d.data.echeance && daysUntil(d.data.echeance) >= 0 && daysUntil(d.data.echeance) <= 7);
+  const later = todo.filter((d) => !d.data.echeance || daysUntil(d.data.echeance) > 7);
+  const done = all.filter((d) => d.data.fait).sort((a, b) => (b.data.echeance || "").localeCompare(a.data.echeance || ""));
+  const sec = (t, arr) => arr.length ? `<section class="block"><h2 class="sec">${t}</h2><ul class="list">${arr.map(devoirRow).join("")}</ul></section>` : "";
+  v.innerHTML = `<h1 class="page-title">Devoirs</h1><p class="lede">${todo.length ? `${todo.length} à faire.` : "Tout est fait."} Coche un devoir quand il est rendu.</p>
+    <div class="row-actions"><button class="btn" data-act="add-devoir">${ICON.plus}Ajouter un devoir</button></div>
+    ${sec("En retard", late)}${sec("Dans les sept jours", soon)}${sec("Plus tard", later)}
+    ${!todo.length && !done.length ? `<div class="empty">Aucun devoir noté pour l'instant.</div>` : ""}
+    ${done.length ? `<details class="block"><summary>Faits (${done.length})</summary><ul class="list" style="margin-top:10px">${done.map(devoirRow).join("")}</ul></details>` : ""}`;
+}
+
+/* ---------- Emploi du temps ---------- */
+function agendaSeg(active) {
+  return `<nav class="seg"><a href="#/edt" class="${active === "edt" ? "on" : ""}">Emploi du temps</a><a href="#/examens" class="${active === "examens" ? "on" : ""}">Examens</a></nav>`;
+}
+function viewEdt(v) {
+  const slots = list("creneau");
+  const today = new Date().getDay();
+  const showSat = slots.some((s) => Number(s.data.jour) === 6);
+  const days = showSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+  v.innerHTML = `<h1 class="page-title">Emploi du temps</h1><p class="lede">Ta semaine type. Touche un cours pour le modifier.</p>
+    ${agendaSeg("edt")}
+    <div class="week" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map((d) => {
+      const ds = slots.filter((s) => Number(s.data.jour) === d).sort((a, b) => a.data.debut.localeCompare(b.data.debut));
+      return `<div class="day ${d === today ? "is-today" : ""}"><h3>${DAYS[d]}</h3>
+        ${ds.map((s) => { const m = subj(s.data.matiereId); return `<div class="class" style="--c:${m.data.couleur}" data-act="edit-creneau" data-id="${s.id}" role="button" tabindex="0"><b>${esc(m.data.nom)}</b><span>${esc(s.data.debut)}–${esc(s.data.fin)}${s.data.type ? " · " + esc(s.data.type) : ""}${s.data.salle ? "<br>" + esc(s.data.salle) : ""}</span></div>`; }).join("")}
+        <button class="add" data-act="add-creneau" data-day="${d}">+ Ajouter</button></div>`;
+    }).join("")}</div>
+    ${showSat ? "" : `<p style="margin-top:16px"><button class="btn small ghost" data-act="add-creneau" data-day="6">Ajouter un cours le samedi</button></p>`}`;
+  if (window.matchMedia("(max-width: 899px)").matches) $(".week").style.gridTemplateColumns = "";
+}
+
+/* ---------- Examens ---------- */
+function viewExamens(v) {
+  const all = list("examen").sort((a, b) => a.data.date.localeCompare(b.data.date));
+  const next = all.filter((e) => daysUntil(e.data.date) >= 0);
+  const past = all.filter((e) => daysUntil(e.data.date) < 0).reverse();
+  v.innerHTML = `<h1 class="page-title">Examens</h1><p class="lede">${next.length ? `${next.length} à venir. Le compte à rebours est en jours.` : "Aucun examen à venir."}</p>
+    ${agendaSeg("examens")}
+    <div class="row-actions"><button class="btn" data-act="add-examen">${ICON.plus}Ajouter un examen</button></div>
+    ${next.length ? `<section class="block"><ul class="list">${next.map(examRow).join("")}</ul></section>` : ""}
+    ${past.length ? `<details class="block"><summary>Passés (${past.length})</summary><ul class="list" style="margin-top:10px">${past.map(examRow).join("")}</ul></details>` : ""}`;
+}
+
+/* ---------- Notes et moyennes ---------- */
+function viewNotes(v) {
+  const g = generalAverage();
+  const subs = subjects();
+  v.innerHTML = `<h1 class="page-title">Notes et moyennes</h1>
+    <p class="lede">${g != null ? `Moyenne générale : <b style="color:var(--ink);font-family:var(--ui)">${num(g, 2)}</b> sur 20. Chaque note compte selon son coefficient, et chaque matière selon le sien.` : "Ajoute tes notes au fur et à mesure : les moyennes se calculent toutes seules."}</p>
+    <div class="row-actions"><button class="btn" data-act="add-note">${ICON.plus}Ajouter une note</button></div>
+    <div class="grid2">${subs.map((m) => {
+      const ns = of("note", m.id).sort((a, b) => (a.data.date || "").localeCompare(b.data.date || ""));
+      const a = average(m.id);
+      return `<section class="block" style="--c:${m.data.couleur}">
+        <div class="subject-avg"><h3><i></i>${esc(m.data.nom)}</h3><span class="big-n" style="font-size:26px;color:${a != null && a < 10 ? "var(--late)" : "var(--ink)"}">${a != null ? num(a, 2) : "–"}</span></div>
+        ${ns.length ? `<table class="grades"><tbody>${ns.map((n) => `<tr><td>${esc(n.data.intitule || "Note")}<div style="font-size:13.5px;color:var(--muted)">${n.data.date ? fmtDate(n.data.date, { day: "numeric", month: "short" }) : ""}</div></td><td class="c">coef ${esc(n.data.coef || 1)}</td><td class="v">${num(n.data.valeur, Number(n.data.valeur) % 1 ? 1 : 0)}<span style="color:var(--muted);font-weight:500">/${esc(n.data.sur)}</span></td><td style="width:36px"><button class="icon-btn" data-act="edit-note" data-id="${n.id}" aria-label="Modifier">${ICON.pen}</button></td></tr>`).join("")}</tbody></table>`
+          : `<div class="empty" style="padding:10px 0">Pas encore de note. <button class="btn small ghost" data-act="add-note" data-id="${m.id}">Ajouter</button></div>`}
+      </section>`;
+    }).join("") || `<div class="empty">Crée d'abord tes matières.</div>`}</div>`;
+}
+
+/* ---------- Recherche ---------- */
+function viewSearch(v) {
+  v.innerHTML = `<h1 class="page-title">Rechercher</h1><p class="lede">Retrouve un passage dans tous tes cours.</p>
+    <div class="search"><input id="q" type="search" placeholder="Un nom, une date, un mot-clé…" autocomplete="off" aria-label="Rechercher dans les cours"></div><div id="res"></div>`;
+  const q = $("#q");
+  const run = () => {
+    const s = q.value.trim().toLowerCase();
+    const res = $("#res");
+    if (s.length < 2) { res.innerHTML = ""; return; }
+    const norm = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const ns = norm(s);
+    const hits = list("cours").map((c) => { const t = textOf(c.data.html); const all = (c.data.titre || "") + " " + t; const i = norm(all).indexOf(ns); return i < 0 ? null : { c, all, i }; }).filter(Boolean);
+    res.innerHTML = hits.length ? `<ul class="list">${hits.map(({ c, all, i }) => {
+      const m = subj(c.data.matiereId);
+      const start = Math.max(0, i - 60), snip = all.slice(start, i + s.length + 80);
+      const k = i - start;
+      return `<li class="item hit" style="--c:${m.data.couleur}"><span class="mark"></span><div class="body"><div class="t">${esc(c.data.titre || "Sans titre")}</div><div class="s">${esc(m.data.nom)} · ${start ? "…" : ""}${esc(snip.slice(0, k))}<mark>${esc(snip.slice(k, k + s.length))}</mark>${esc(snip.slice(k + s.length))}…</div></div><a class="cover" href="#/cours/${c.id}"></a></li>`;
+    }).join("")}</ul>` : `<div class="empty">Aucun cours ne contient « ${esc(q.value.trim())} ».</div>`;
+  };
+  q.addEventListener("input", run);
+  setTimeout(() => q.focus(), 50);
+}
+
+/* ---------- Réglages ---------- */
+const SQL = `create table if not exists items (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  kind text not null,
+  data jsonb not null default '{}',
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  server_at timestamptz not null default now()
+);
+create index if not exists items_user_server on items (user_id, server_at);
+alter table items enable row level security;
+drop policy if exists "chacun ses donnees" on items;
+create policy "chacun ses donnees" on items for all
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create or replace function items_touch() returns trigger language plpgsql as $$
+begin new.server_at = clock_timestamp(); return new; end $$;
+drop trigger if exists items_touch on items;
+create trigger items_touch before insert or update on items
+  for each row execute function items_touch();`;
+
+function viewSettings(v) {
+  const s = SB.session;
+  const subs = subjects();
+  v.innerHTML = `<h1 class="page-title">Réglages</h1><p class="lede">Tes matières, la synchronisation entre tes appareils, l'import de tes anciens cours et les sauvegardes.</p>
+
+  <section class="panel"><h2>Ton prénom</h2><p>Utilisé pour te saluer sur l'accueil.</p>
+    <div class="field"><input id="prenom" value="${esc(getMeta("prenom", "Paolo"))}" aria-label="Prénom"></div></section>
+
+  <section class="panel"><h2>Matières</h2><p>Nom, couleur d'intercalaire, professeur et coefficient pour la moyenne générale.</p>
+    <ul class="list">${subs.map((m) => `<li class="item" style="--c:${m.data.couleur}"><span class="mark" style="width:14px"></span><div class="body"><div class="t">${esc(m.data.nom)}</div><div class="s">${[m.data.prof, `coef ${m.data.coef || 1}`].filter(Boolean).map(esc).join(" · ")}</div></div><button class="icon-btn" data-act="edit-subject" data-id="${m.id}" aria-label="Modifier">${ICON.pen}</button></li>`).join("")}</ul>
+    <div class="row-actions" style="margin:14px 0 0"><button class="btn small" data-act="add-subject">${ICON.plus}Nouvelle matière</button></div></section>
+
+  <section class="panel" id="sync-panel"><h2>Synchroniser mes appareils</h2>
+    <p>Sans synchro, tout reste sur cet appareil. Avec la synchro (gratuite, via Supabase), ce que tu écris sur l'iPad arrive sur le Mac et le téléphone dès que tu as du réseau, y compris ce que tu as écrit hors connexion.</p>
+    ${s ? `<p class="msg ok" style="margin:0 0 12px">Connecté avec ${esc(s.email || "ton compte")}.</p>
+      <div class="row-actions" style="margin:0"><button class="btn small" data-act="sync-now">Synchroniser maintenant</button><button class="btn small ghost" data-act="sb-logout">Se déconnecter</button></div>
+      ${lastSyncError ? `<p class="msg err">${esc(lastSyncError)}</p>` : ""}`
+    : `<details ${SB.url ? "" : "open"} style="margin-bottom:14px"><summary>Première fois : créer ton espace (5 minutes, une seule fois)</summary>
+      <ol class="steps" style="margin-top:12px">
+        <li>Va sur <b>supabase.com</b>, crée un compte gratuit, puis un nouveau projet (choisis la région Europe).</li>
+        <li>Dans le projet, ouvre <b>Project Settings → API</b> : copie la <b>Project URL</b> et la clé <b>anon public</b> dans les deux cases ci-dessous.</li>
+        <li>Ouvre <b>SQL Editor</b>, colle le texte ci-dessous et clique sur <b>Run</b>.</li>
+        <li>Dans <b>Authentication → Sign In / Providers → Email</b>, désactive <b>Confirm email</b> (sinon il faudra cliquer un lien reçu par e-mail).</li>
+        <li>Reviens ici, choisis un e-mail et un mot de passe, puis touche <b>Créer mon compte</b>. Sur tes autres appareils, utilise <b>Se connecter</b>.</li>
+      </ol>
+      <pre class="sql" id="sql">${esc(SQL)}</pre>
+      <button class="btn small ghost" data-act="copy-sql">Copier le texte</button></details>
+      <div class="fields2">
+        <div class="field"><label for="sburl">Adresse du projet</label><input id="sburl" placeholder="https://xxxx.supabase.co" value="${esc(SB.url)}" autocomplete="off" autocapitalize="off"></div>
+        <div class="field"><label for="sbkey">Clé publique (anon)</label><input id="sbkey" placeholder="eyJhbGciOi…" value="${esc(SB.key)}" autocomplete="off" autocapitalize="off"></div>
+        <div class="field"><label for="sbmail">E-mail</label><input id="sbmail" type="email" autocomplete="username" autocapitalize="off"></div>
+        <div class="field"><label for="sbpass">Mot de passe</label><input id="sbpass" type="password" autocomplete="current-password"></div>
+      </div>
+      <div class="row-actions" style="margin:0"><button class="btn small" data-act="sb-login">Se connecter</button><button class="btn small ghost" data-act="sb-signup">Créer mon compte</button></div>
+      <p class="msg" id="sbmsg"></p>`}
+  </section>
+
+  <section class="panel"><h2>Importer mes anciens cours</h2>
+    <p>Les fichiers Pages ne peuvent pas être lus directement. Dans Pages, ouvre le cours puis <b>Fichier → Exporter vers → Word</b> (sur iPad : bouton Partager → Exporter → Word). Importe ensuite les fichiers .docx ici, plusieurs à la fois si tu veux. Les fichiers .txt et .html marchent aussi.</p>
+    <div class="row-actions" style="margin:0"><button class="btn small" data-act="import">Choisir des fichiers</button></div></section>
+
+  <section class="panel"><h2>Sauvegarde</h2><p>Télécharge une copie complète de ton cahier (cours, devoirs, notes…) dans un fichier. Tu peux la restaurer à tout moment, sur n'importe quel appareil.</p>
+    <div class="row-actions" style="margin:0"><button class="btn small" data-act="backup">Télécharger une copie</button><button class="btn small ghost" data-act="restore">Restaurer une copie</button></div></section>
+
+  <section class="panel"><h2>Installer l'appli</h2><p>Pour l'avoir comme une vraie appli, avec son icône, et qu'elle marche sans connexion :</p>
+    <ol class="steps"><li><b>iPad et iPhone</b> : ouvre cette page dans Safari, touche le bouton Partager, puis <b>Sur l'écran d'accueil</b>. Utilise ensuite toujours l'icône : c'est elle qui garde tes cours à l'abri.</li>
+    <li><b>Mac</b> : dans Safari, menu <b>Fichier → Ajouter au Dock</b>.</li></ol></section>`;
+
+  $("#prenom").addEventListener("change", (e) => setMeta("prenom", e.target.value.trim() || "Paolo"));
+  const save = () => { if ($("#sburl")) { setMeta("sb_url", $("#sburl").value.trim()); setMeta("sb_key", $("#sbkey").value.trim()); } };
+  $("#sburl")?.addEventListener("change", save);
+  $("#sbkey")?.addEventListener("change", save);
+}
+
+async function sbConnect(mode) {
+  const msg = $("#sbmsg");
+  setMeta("sb_url", $("#sburl").value.trim()); setMeta("sb_key", $("#sbkey").value.trim());
+  const email = $("#sbmail").value.trim(), password = $("#sbpass").value;
+  if (!SB.url || !SB.key) { msg.className = "msg err"; msg.textContent = "Remplis d'abord l'adresse du projet et la clé."; return; }
+  if (!email || !password) { msg.className = "msg err"; msg.textContent = "Remplis ton e-mail et ton mot de passe."; return; }
+  msg.className = "msg"; msg.textContent = mode === "signup" ? "Création du compte…" : "Connexion…";
+  try {
+    const j = mode === "signup" ? await sbAuth("signup", { email, password }) : await sbAuth("token?grant_type=password", { email, password });
+    if (!j.access_token) { msg.className = "msg ok"; msg.textContent = "Compte créé. Confirme ton adresse avec le lien reçu par e-mail, puis touche « Se connecter »."; return; }
+    storeSession(j);
+    setMeta("sb_cursor", "1970-01-01T00:00:00Z");
+    // Tout ce qui est déjà sur cet appareil part vers ton espace
+    for (const it of mem.items.values()) persist({ ...it, dirty: true });
+    render();
+    await sync({ quiet: false });
+  } catch (e) { msg.className = "msg err"; msg.textContent = frError(e.message || e); }
+}
+
+/* ---------- Import / sauvegarde ---------- */
+function pickFiles(accept, multiple = true) {
+  return new Promise((resolve) => {
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = accept; inp.multiple = multiple;
+    inp.onchange = () => resolve([...inp.files]);
+    inp.click();
+  });
+}
+let mammothLoading = null;
+function loadMammoth() {
+  if (window.mammoth) return Promise.resolve();
+  mammothLoading = mammothLoading || new Promise((res, rej) => { const s = document.createElement("script"); s.src = "vendor/mammoth.min.js"; s.onload = res; s.onerror = () => rej(new Error("Le lecteur de fichiers Word n'a pas pu se charger.")); document.head.appendChild(s); });
+  return mammothLoading;
+}
+async function importFlow(matiereId) {
+  if (!subjects().length) return toast("Crée d'abord une matière.");
+  if (!matiereId) {
+    const r = await formModal("Importer des cours", [{ name: "matiereId", label: "Dans quelle matière ?", type: "subject" }], {}, "Choisir les fichiers");
+    if (!r) return;
+    matiereId = r.matiereId;
+  }
+  const files = await pickFiles(".docx,.txt,.md,.html,.htm,.pages");
+  if (!files.length) return;
+  let ok = 0, pages = 0, fail = 0;
+  for (const f of files) {
+    const ext = f.name.split(".").pop().toLowerCase();
+    try {
+      let html = "";
+      if (ext === "pages") { pages++; continue; }
+      if (ext === "docx") { await loadMammoth(); const r = await window.mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() }); html = cleanHTML(r.value); }
+      else if (ext === "html" || ext === "htm") html = cleanHTML(await f.text());
+      else html = (await f.text()).split(/\r?\n/).map((l) => (l.trim() ? `<p>${esc(l)}</p>` : "<p><br></p>")).join("");
+      put("cours", { matiereId, titre: f.name.replace(/\.[^.]+$/, ""), date: iso(new Date(f.lastModified || Date.now())), html });
+      ok++;
+    } catch (e) { fail++; }
+  }
+  render();
+  const parts = [];
+  if (ok) parts.push(`${ok} cours importé${ok > 1 ? "s" : ""}`);
+  if (pages) parts.push(`${pages} fichier${pages > 1 ? "s" : ""} Pages ignoré${pages > 1 ? "s" : ""} : exporte-les d'abord en Word`);
+  if (fail) parts.push(`${fail} fichier${fail > 1 ? "s" : ""} illisible${fail > 1 ? "s" : ""}`);
+  toast(parts.join(". ") + ".");
+}
+function backup() {
+  const data = { app: "cahier", version: 1, exportedAt: new Date().toISOString(), items: [...mem.items.values()].map(({ dirty, ...i }) => i) };
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Cahier sauvegarde ${todayISO()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("Copie téléchargée.");
+}
+async function restore() {
+  const [f] = await pickFiles(".json,application/json", false);
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== "cahier" || !Array.isArray(d.items)) throw new Error();
+    let n = 0;
+    for (const it of d.items) { const loc = mem.items.get(it.id); if (!loc || it.updatedAt > loc.updatedAt) { persist({ ...it, dirty: true }); n++; } }
+    scheduleSync(); render();
+    toast(`${n} élément${n > 1 ? "s" : ""} restauré${n > 1 ? "s" : ""}.`);
+  } catch (e) { toast("Ce fichier n'est pas une copie de Cahier."); }
+}
+
+/* ---------- Fenêtres (formulaires) ---------- */
+function fieldHTML(f, val) {
+  const v = val ?? f.value ?? "";
+  const id = "f_" + f.name;
+  let input;
+  if (f.type === "subject") input = `<select id="${id}" name="${f.name}" required>${subjects().map((s) => `<option value="${s.id}" ${s.id === v ? "selected" : ""}>${esc(s.data.nom)}</option>`).join("")}</select>`;
+  else if (f.type === "day") input = `<select id="${id}" name="${f.name}">${[1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}" ${Number(v) === d ? "selected" : ""}>${DAYS[d]}</option>`).join("")}</select>`;
+  else if (f.type === "color") input = `<div class="swatches" role="radiogroup">${COLORS.map((c) => `<label style="--c:${c}" title="${c}"><input type="radio" name="${f.name}" value="${c}" ${c === v ? "checked" : ""}><span></span></label>`).join("")}</div>`;
+  else if (f.type === "textarea") input = `<textarea id="${id}" name="${f.name}" rows="3" placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`;
+  else input = `<input id="${id}" name="${f.name}" type="${f.type || "text"}" value="${esc(v)}" ${f.required ? "required" : ""} ${f.step ? `step="${f.step}"` : ""} ${f.min != null ? `min="${f.min}"` : ""} placeholder="${esc(f.ph || "")}" inputmode="${f.type === "number" ? "decimal" : "text"}">`;
+  return `<div class="field" ${f.half ? 'data-half="1"' : ""}><label for="${id}">${esc(f.label)}</label>${input}${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ""}</div>`;
+}
+function formModal(title, fields, values = {}, okLabel = "Enregistrer", { onDelete } = {}) {
+  return new Promise((resolve) => {
+    const d = $("#modal");
+    const rows = [];
+    for (let i = 0; i < fields.length; i++) {
+      if (fields[i].half && fields[i + 1]?.half) { rows.push(`<div class="fields2">${fieldHTML(fields[i], values[fields[i].name])}${fieldHTML(fields[i + 1], values[fields[i + 1].name])}</div>`); i++; }
+      else rows.push(fieldHTML(fields[i], values[fields[i].name]));
+    }
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${rows.join("")}
+      <div class="foot">${onDelete ? `<button type="button" class="btn danger left" data-x="del">Supprimer</button>` : ""}<button type="button" class="btn ghost" data-x="cancel">Annuler</button><button type="submit" class="btn">${esc(okLabel)}</button></div></form>`;
+    const form = d.querySelector("form");
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; d.close(); resolve(r); };
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      const out = {};
+      for (const f of fields) {
+        if (f.type === "color") out[f.name] = (form.querySelector(`input[name="${f.name}"]:checked`) || {}).value || COLORS[0];
+        else { const el = form.elements[f.name]; out[f.name] = f.type === "number" ? (el.value === "" ? "" : Number(String(el.value).replace(",", "."))) : el.value.trim(); }
+      }
+      finish(out);
+    });
+    d.querySelector('[data-x="cancel"]').onclick = () => finish(null);
+    if (onDelete) d.querySelector('[data-x="del"]').onclick = async () => { finish(null); onDelete(); };
+    d.addEventListener("cancel", () => finish(null), { once: true });
+    d.showModal();
+    const first = form.querySelector("input:not([type=radio]),select,textarea");
+    if (first && !("ontouchstart" in window)) first.focus();
+  });
+}
+function confirmModal(title, text, okLabel = "Supprimer") {
+  return new Promise((resolve) => {
+    const d = $("#modal");
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><p class="q">${esc(text)}</p><div class="foot"><button type="button" class="btn ghost" data-x="no">Annuler</button><button type="submit" class="btn" style="background:var(--late)">${esc(okLabel)}</button></div></form>`;
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; d.close(); resolve(r); };
+    d.querySelector("form").onsubmit = (e) => { e.preventDefault(); finish(true); };
+    d.querySelector('[data-x="no"]').onclick = () => finish(false);
+    d.addEventListener("cancel", () => finish(false), { once: true });
+    d.showModal();
+  });
+}
+let toastT;
+function toast(t) {
+  let el = $(".toast");
+  if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = t; el.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => (el.hidden = true), 3800);
+}
+
+/* Formulaires métier */
+const F_SUBJECT = [
+  { name: "nom", label: "Nom de la matière", required: true, ph: "Histoire moderne" },
+  { name: "prof", label: "Professeur", ph: "M. Dupont", half: true },
+  { name: "coef", label: "Coefficient", type: "number", step: "0.5", min: 0, half: true, hint: "Pour la moyenne générale" },
+  { name: "couleur", label: "Couleur de l'intercalaire", type: "color" },
+];
+async function editSubject(id) {
+  const m = id ? get(id) : null;
+  const next = COLORS[subjects().length % COLORS.length];
+  const r = await formModal(m ? "Modifier la matière" : "Nouvelle matière", F_SUBJECT, m ? m.data : { coef: 1, couleur: next }, m ? "Enregistrer" : "Créer", m ? { onDelete: () => deleteSubject(id) } : {});
+  if (!r) return;
+  r.coef = r.coef === "" ? 1 : r.coef;
+  const it = put("matiere", m ? r : { ...r, ordre: subjects().length }, id || undefined);
+  if (!m) go(`#/matiere/${it.id}`); else render();
+}
+async function deleteSubject(id) {
+  const m = get(id); if (!m) return;
+  const n = of("cours", id).length;
+  const ok = await confirmModal(`Supprimer « ${m.data.nom} » ?`, `Ses ${n} cours, ses devoirs, examens, notes et créneaux seront supprimés aussi, sur tous tes appareils.`);
+  if (!ok) return;
+  for (const k of ["cours", "devoir", "examen", "note", "creneau"]) of(k, id).forEach((i) => remove(i.id));
+  remove(id);
+  go("#/");
+  render();
+}
+async function editDevoir(id, matiereId) {
+  if (!subjects().length) return toast("Crée d'abord une matière.");
+  const d = id ? get(id) : null;
+  const r = await formModal(d ? "Modifier le devoir" : "Nouveau devoir", [
+    { name: "titre", label: "À faire", required: true, ph: "Commentaire de document, exercices p. 42…" },
+    { name: "matiereId", label: "Matière", type: "subject", half: true },
+    { name: "echeance", label: "Pour le", type: "date", half: true },
+    { name: "details", label: "Détails", type: "textarea", ph: "Consignes, pages, longueur…" },
+  ], d ? d.data : { matiereId: matiereId || (get(route().id)?.kind === "matiere" ? route().id : subjects()[0].id), echeance: iso(new Date(Date.now() + 7 * 864e5)) }, d ? "Enregistrer" : "Ajouter", d ? { onDelete: () => { remove(id); render(); } } : {});
+  if (!r) return;
+  put("devoir", d ? r : { ...r, fait: false }, id || undefined);
+  render();
+}
+async function editExamen(id, matiereId) {
+  if (!subjects().length) return toast("Crée d'abord une matière.");
+  const e = id ? get(id) : null;
+  const r = await formModal(e ? "Modifier l'examen" : "Nouvel examen", [
+    { name: "titre", label: "Intitulé", required: true, ph: "Partiel, contrôle continu, oral…" },
+    { name: "matiereId", label: "Matière", type: "subject" },
+    { name: "date", label: "Date", type: "date", required: true, half: true },
+    { name: "heure", label: "Heure", type: "time", half: true },
+    { name: "lieu", label: "Lieu", ph: "Amphi Richelieu" },
+  ], e ? e.data : { matiereId: matiereId || subjects()[0].id }, e ? "Enregistrer" : "Ajouter", e ? { onDelete: () => { remove(id); render(); } } : {});
+  if (!r) return;
+  put("examen", r, id || undefined);
+  render();
+}
+async function editNote(id, matiereId) {
+  if (!subjects().length) return toast("Crée d'abord une matière.");
+  const n = id ? get(id) : null;
+  const r = await formModal(n ? "Modifier la note" : "Nouvelle note", [
+    { name: "intitule", label: "Intitulé", ph: "Exposé, partiel, fiche de lecture…" },
+    { name: "matiereId", label: "Matière", type: "subject" },
+    { name: "valeur", label: "Note", type: "number", step: "0.25", min: 0, required: true, half: true },
+    { name: "sur", label: "Sur", type: "number", step: "1", min: 1, required: true, half: true },
+    { name: "coef", label: "Coefficient", type: "number", step: "0.5", min: 0, half: true },
+    { name: "date", label: "Date", type: "date", half: true },
+  ], n ? n.data : { matiereId: matiereId || subjects()[0].id, sur: 20, coef: 1, date: todayISO() }, n ? "Enregistrer" : "Ajouter", n ? { onDelete: () => { remove(id); render(); } } : {});
+  if (!r) return;
+  if (r.coef === "") r.coef = 1;
+  put("note", r, id || undefined);
+  render();
+}
+async function editCreneau(id, day) {
+  if (!subjects().length) return toast("Crée d'abord une matière.");
+  const s = id ? get(id) : null;
+  const r = await formModal(s ? "Modifier le cours" : "Ajouter un cours", [
+    { name: "matiereId", label: "Matière", type: "subject" },
+    { name: "jour", label: "Jour", type: "day" },
+    { name: "debut", label: "Début", type: "time", required: true, half: true },
+    { name: "fin", label: "Fin", type: "time", required: true, half: true },
+    { name: "type", label: "Type", ph: "CM, TD…", half: true },
+    { name: "salle", label: "Salle", ph: "Amphi, salle, campus", half: true },
+  ], s ? s.data : { matiereId: subjects()[0].id, jour: day || 1, debut: "10:00", fin: "12:00" }, s ? "Enregistrer" : "Ajouter", s ? { onDelete: () => { remove(id); render(); } } : {});
+  if (!r) return;
+  if (r.fin <= r.debut) return toast("L'heure de fin doit être après l'heure de début.");
+  put("creneau", { ...r, jour: Number(r.jour) }, id || undefined);
+  render();
+}
+async function pickSubjectThen(fn) {
+  const subs = subjects();
+  if (!subs.length) return toast("Crée d'abord une matière.");
+  // Matière du cours en cours selon l'emploi du temps, sinon choix
+  const now = new Date(); const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const cur = list("creneau").find((s) => Number(s.data.jour) === now.getDay() && hm >= s.data.debut && hm < s.data.fin);
+  const r = await formModal("Prendre des notes", [{ name: "matiereId", label: "Matière", type: "subject" }], { matiereId: cur ? cur.data.matiereId : subs[0].id }, "Ouvrir une page");
+  if (r) fn(r.matiereId);
+}
+
+/* ---------- Actions (délégation) ---------- */
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const { act, id } = el.dataset;
+  switch (act) {
+    case "add-subject": return editSubject();
+    case "edit-subject": return editSubject(id);
+    case "create-suggested": {
+      const picks = $$(".welcome input:checked");
+      if (!picks.length) return toast("Coche au moins une matière.");
+      picks.forEach((p, i) => put("matiere", { nom: p.value, couleur: p.dataset.color, coef: 1, prof: "", ordre: i }));
+      render(); window.scrollTo(0, 0); return;
+    }
+    case "new-cours": return pickSubjectThen((m) => newCours(m));
+    case "notes-for": return newCours(id, el.dataset.force === "1");
+    case "delete-cours": {
+      const c = get(id);
+      if (c && await confirmModal("Supprimer ce cours ?", `« ${c.data.titre || "Sans titre"} » sera supprimé sur tous tes appareils.`)) { edState = null; remove(id); go(`#/matiere/${c.data.matiereId}`); }
+      return;
+    }
+    case "print": flushSave(); return window.print();
+    case "add-devoir": return editDevoir(null, id);
+    case "edit-devoir": return editDevoir(id);
+    case "toggle-devoir": { const d = get(id); if (d) { put("devoir", { fait: el.checked }, id); setTimeout(render, 250); } return; }
+    case "add-examen": return editExamen(null, id);
+    case "edit-examen": return editExamen(id);
+    case "add-note": return editNote(null, id);
+    case "edit-note": return editNote(id);
+    case "add-creneau": return editCreneau(null, Number(el.dataset.day) || 1);
+    case "edit-creneau": return editCreneau(id);
+    case "import": return importFlow(id);
+    case "backup": return backup();
+    case "restore": return restore();
+    case "sync-now": return syncReady() ? sync({ quiet: false }) : go("#/reglages");
+    case "sb-login": return sbConnect("login");
+    case "sb-signup": return sbConnect("signup");
+    case "sb-logout": {
+      if (pendingCount() && !(await confirmModal("Se déconnecter ?", `${pendingCount()} modification(s) n'ont pas encore été envoyées. Elles restent sur cet appareil.`, "Se déconnecter"))) return;
+      setMeta("sb_session", null); lastSyncError = ""; return render();
+    }
+    case "copy-sql": try { await navigator.clipboard.writeText(SQL); toast("Texte copié."); } catch (_) { toast("Sélectionne le texte et copie-le à la main."); } return;
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
+});
+
+/* ---------- Démarrage ---------- */
+window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
+window.addEventListener("online", () => { updateSyncBadge(); sync(); });
+window.addEventListener("offline", updateSyncBadge);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync(); else flushSave(); });
+window.addEventListener("pagehide", flushSave);
+
+(async function start() {
+  await openDB();
+  await loadAll();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  render();
+  sync();
+  setInterval(() => { if (document.visibilityState === "visible") sync(); }, 60000);
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
