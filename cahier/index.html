@@ -248,6 +248,32 @@ h2.sec + .list,h2.sec + .empty{border-top:0}
 .upper .title,.upper #ed h2,.subject-head.upper h1{text-transform:uppercase;letter-spacing:.01em}
 .subject-head.upper h1{font-size:38px}
 
+/* ---------- Cahiers (un cours = un cahier) ---------- */
+.nbs{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:26px 20px}
+.nb{position:relative;display:block;aspect-ratio:3/4;text-decoration:none;color:inherit;border-radius:5px 14px 14px 5px;background:var(--c);
+  box-shadow:2px 2px 0 #FBF7F0,3px 3px 0 rgba(0,0,0,.10),5px 5px 0 #F3EBDD,6px 6px 0 rgba(0,0,0,.10),0 16px 28px rgba(60,20,24,.22);
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease;overflow:visible}
+.nb:hover{transform:translateY(-5px) rotate(-1.2deg);box-shadow:2px 2px 0 #FBF7F0,3px 3px 0 rgba(0,0,0,.10),5px 5px 0 #F3EBDD,6px 6px 0 rgba(0,0,0,.10),0 24px 38px rgba(60,20,24,.28)}
+.nb .cv{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+.nb .cv::before{content:"";position:absolute;inset:0;background:var(--t-motif,none);opacity:.14}
+.nb .cv::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.06) 30%,transparent 50%,rgba(0,0,0,.10) 100%)}
+.nb .spine{position:absolute;left:0;top:0;bottom:0;width:16px;background:linear-gradient(90deg,rgba(0,0,0,.28),rgba(0,0,0,.08));z-index:1}
+.nb .spine::after{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:8px;background:radial-gradient(circle at 4px 4px,#EDE3D2 2.2px,rgba(0,0,0,.35) 2.8px,transparent 3.2px) 0 0/8px 13px repeat-y}
+.nb .band{position:absolute;left:16px;right:0;bottom:16%;height:10px;background:var(--t-motif,none);z-index:1;box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.nb .lbl{position:absolute;left:24px;right:10px;top:22%;z-index:2;background:#FBF7F0;border-radius:6px;padding:9px 10px 8px;box-shadow:inset 0 0 0 1.5px var(--c),inset 0 0 0 3.5px #FBF7F0,inset 0 0 0 4.5px color-mix(in srgb,var(--c) 45%,transparent),0 3px 8px rgba(0,0,0,.18);text-align:center}
+.nb .kind{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.12em;color:#FBF7F0;background:var(--c);border-radius:99px;padding:1px 7px;margin-bottom:5px}
+.nb .tt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-family:var(--t-font,var(--display));font-size:15px;line-height:1.15;color:var(--t-ink,var(--ink));word-break:break-word}
+.nb.upper .tt{text-transform:uppercase;font-size:13px}
+.nb .dt{display:block;margin-top:5px;font-size:11.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+.nb .dt.w{margin-top:0;font-weight:500;opacity:.85}
+.nb .emb{position:absolute;right:10px;bottom:5%;z-index:2;color:var(--fg);opacity:.85}
+.nb .emb svg{width:20px;height:20px}
+.nb-new{display:grid;place-items:center;background:transparent;border:2px dashed color-mix(in srgb,var(--c) 55%,transparent);box-shadow:none;color:var(--c);font-weight:700;font-size:14px;cursor:pointer;font:inherit}
+.nb-new:hover{background:color-mix(in srgb,var(--c) 8%,transparent);box-shadow:none}
+.nb-new span{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700}
+.nb-new b{font-size:34px;line-height:1;font-weight:400}
+@media (max-width:560px){.nbs{grid-template-columns:repeat(2,1fr);gap:22px 16px}}
+
 /* Annotations (Apple Pencil) */
 .sheet{position:relative}
 .ink{position:absolute;left:0;top:0;width:100%;pointer-events:none;overflow:visible;z-index:3}
@@ -855,9 +881,9 @@ function welcomeBlock() {
 }
 
 function recentCours() {
-  const cs = list("cours").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+  const cs = list("cours").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
   if (!cs.length) return "";
-  return `<section class="block"><h2 class="sec">Derniers cours modifiés</h2><ul class="list">${cs.map(coursRow).join("")}</ul></section>`;
+  return `<section class="block"><h2 class="sec">Derniers cahiers ouverts</h2><ul class="nbs">${cs.map(coursBook).join("")}</ul></section>`;
 }
 
 function avgBlock() {
@@ -888,6 +914,17 @@ function examRow(e) {
     <div class="body"><div class="t">${esc(e.data.titre)}</div><div class="s">${esc(m.data.nom)} · ${cap(fmtDate(e.data.date, { weekday: "long", day: "numeric", month: "long" }))}${e.data.heure ? " à " + esc(e.data.heure) : ""}${e.data.lieu ? " · " + esc(e.data.lieu) : ""}</div></div>
     <div class="count ${n <= 3 && n >= 0 ? "soon" : ""}">${n < 0 ? "fait" : n === 0 ? "auj." : n}<small>${n < 0 ? "" : n === 0 ? "" : n === 1 ? "jour" : "jours"}</small></div>
     <button class="icon-btn act" data-act="edit-examen" data-id="${e.id}" aria-label="Modifier">${ICON.pen}</button></li>`;
+}
+function coursBook(c) {
+  const m = subj(c.data.matiereId), t = themeOf(m);
+  const titre = c.data.titre || "Sans titre";
+  const k = (titre.match(/^\s*(CM|TD|TP)\b/i) || [])[1];
+  const mots = textOf(c.data.html).split(/\s+/).filter(Boolean).length;
+  const d = c.data.date ? fmtDate(c.data.date, { day: "numeric", month: "short" }) : "";
+  return `<li><a class="nb ${t.upper ? "upper" : ""}" href="#/cours/${c.id}" style="${themeVars(m)}" title="${esc(titre)} · ${esc(m.data.nom)}">
+    <span class="cv"></span><span class="spine"></span><span class="band"></span>
+    <span class="lbl">${k ? `<span class="kind">${k.toUpperCase()}</span>` : ""}<span class="tt">${esc(titre.replace(/^\s*(CM|TD|TP)\b[\s:–—-]*/i, "") || titre)}</span>${d ? `<span class="dt">${d}</span>` : ""}${mots ? `<span class="dt w">${mots.toLocaleString("fr-FR")} mots</span>` : ""}</span>
+    <span class="emb">${t.emb}</span></a></li>`;
 }
 function coursRow(c) {
   const m = subj(c.data.matiereId);
@@ -931,7 +968,7 @@ function viewMatiere(v, id) {
     </div>
     <div class="grid2">
       <section class="block"><h2 class="sec">Cours</h2>
-        ${cours.length ? `<ul class="list">${cours.map(coursRow).join("")}</ul>` : `<div class="empty">Pas encore de cours ici. Ouvre une nouvelle page pendant le prochain cours, ou importe tes anciens fichiers.</div>`}
+        <ul class="nbs">${cours.map(coursBook).join("")}<li><button type="button" class="nb nb-new" style="--c:${col(m)}" data-act="notes-for" data-id="${id}" data-force="1"><span><b>+</b>Nouveau cahier</span></button></li></ul>
       </section>
       <div>
         <section class="block"><h2 class="sec">À rendre</h2>${devs.length ? `<ul class="list">${devs.map(devoirRow).join("")}</ul>` : `<div class="empty">Aucun devoir en attente.</div>`}</section>

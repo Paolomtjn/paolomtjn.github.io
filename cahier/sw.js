@@ -1,6 +1,6 @@
 // Cahier : garde l'appli disponible sans connexion.
 // Ne touche qu'à ses propres caches (le site voisin, Studio, a les siens).
-const VERSION = 'cahier-v6';
+const VERSION = 'cahier-v7';
 const EXT = VERSION + '-ext';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/mammoth.min.js',
   './fonts/schibsted-grotesk-latin-wght-normal.woff2', './fonts/newsreader.woff2', './fonts/newsreader-italique.woff2',
