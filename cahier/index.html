@@ -458,9 +458,12 @@ function generalAverage() {
 }
 
 /* ---------- Synchronisation (Supabase, gratuit) ---------- */
+// Espace de synchro de Paolo (projet Supabase « cahier »). La clé publiable est faite pour être publique :
+// la sécurité vient des règles de la base (chacun ne voit que ses propres données).
+const SB_DEFAULT = { url: "https://sxspakmfujbzsruemked.supabase.co", key: "sb_publishable_stpJO5o1TJViUob3ysfkgw_f4SsoIjY" };
 const SB = {
-  get url() { return (getMeta("sb_url", "") || "").replace(/\/+$/, ""); },
-  get key() { return getMeta("sb_key", ""); },
+  get url() { return (getMeta("sb_url", "") || SB_DEFAULT.url).replace(/\/+$/, ""); },
+  get key() { return getMeta("sb_key", "") || SB_DEFAULT.key; },
   get session() { return getMeta("sb_session", null); },
 };
 let syncing = false, syncTimer = null, lastSyncError = "";
@@ -1182,7 +1185,8 @@ create or replace function items_touch() returns trigger language plpgsql as $$
 begin new.server_at = clock_timestamp(); return new; end $$;
 drop trigger if exists items_touch on items;
 create trigger items_touch before insert or update on items
-  for each row execute function items_touch();`;
+  for each row execute function items_touch();
+grant select, insert, update, delete on items to authenticated;`;
 
 function viewSettings(v) {
   const s = SB.session;
