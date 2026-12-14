@@ -220,6 +220,25 @@ h2.sec + .list,h2.sec + .empty{border-top:0}
 #ed td,#ed th{border:1px solid var(--seyes-strong);padding:0 8px}
 #ed img{max-width:100%}
 
+/* Annotations (Apple Pencil) */
+.sheet{position:relative}
+.ink{position:absolute;left:0;top:0;width:100%;pointer-events:none;overflow:visible;z-index:3}
+.ink .hl{mix-blend-mode:multiply}
+.sheet.inking #ed{-webkit-user-select:none;user-select:none}
+.sheet.mouse-ink{cursor:crosshair}
+.inkbar{position:fixed;right:max(14px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:15;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--white);border:1.5px solid var(--gold);border-radius:22px;box-shadow:0 10px 30px rgba(34,26,24,.18)}
+.inkbar button{width:40px;height:40px;border-radius:50%;border:0;background:none;display:grid;place-items:center;color:var(--graphite);padding:0}
+.inkbar button.on{background:#EADFCB;box-shadow:inset 0 0 0 2px var(--ink)}
+.inkbar .dotc{width:20px;height:20px;border-radius:50%;background:var(--c)}
+.inkbar .hlc{width:24px;height:12px;border-radius:3px;background:var(--hl);transform:rotate(-20deg)}
+.inkbar svg{width:20px;height:20px}
+.inkbar .sep{height:1px;background:var(--rule);margin:2px 4px}
+.inkbar.flash{box-shadow:0 0 0 4px rgba(184,149,92,.45),0 10px 30px rgba(34,26,24,.18)}
+.inkbar .mouse-only{display:none}
+@media (hover:hover) and (pointer:fine){.inkbar .mouse-only{display:grid}}
+@media (max-width:760px){.inkbar{top:auto;bottom:calc(84px + var(--safe-b));transform:none;flex-direction:row;right:50%;transform:translateX(50%)}.inkbar .sep{width:1px;height:auto;margin:4px 2px}}
+@media print{.inkbar{display:none !important}}
+
 /* Search */
 .search{display:flex;gap:10px;margin-bottom:22px}
 .search input{flex:1;font-size:20px;padding:14px 16px;border-radius:14px;border:2px solid var(--ink);background:var(--white);outline:none}
@@ -770,9 +789,131 @@ function viewMatiere(v, id) {
     </div>`;
 }
 
+/* ---------- Annotations à l'Apple Pencil ----------
+   Le stylo dessine dès qu'il touche la feuille ; le doigt continue de faire défiler.
+   Les traits sont rangés dans le cours (data.ink), en unités de largeur de feuille. */
+const PF = (() => { const exports = {}; Object.defineProperties(exports,{__esModule:{value:!0},[Symbol.toStringTag]:{value:`Module`}});const{PI:e}=Math,t=e+1e-4,n=.5,r=[1,1];function i(e,t,n,r=e=>e){return e*r(.5-t*(.5-n))}const{min:a}=Math;function o(e,t,n){let r=a(1,t/n);return a(1,e+(a(1,1-r)-e)*(r*.275))}function s(e){return[-e[0],-e[1]]}function c(e,t){return[e[0]+t[0],e[1]+t[1]]}function l(e,t,n){return e[0]=t[0]+n[0],e[1]=t[1]+n[1],e}function u(e,t){return[e[0]-t[0],e[1]-t[1]]}function d(e,t,n){return e[0]=t[0]-n[0],e[1]=t[1]-n[1],e}function f(e,t){return[e[0]*t,e[1]*t]}function p(e,t,n){return e[0]=t[0]*n,e[1]=t[1]*n,e}function m(e,t){return[e[0]/t,e[1]/t]}function h(e){return[e[1],-e[0]]}function g(e,t){let n=t[0];return e[0]=t[1],e[1]=-n,e}function ee(e,t){return e[0]*t[0]+e[1]*t[1]}function _(e,t){return e[0]===t[0]&&e[1]===t[1]}function v(e){return Math.hypot(e[0],e[1])}function y(e,t){let n=e[0]-t[0],r=e[1]-t[1];return n*n+r*r}function b(e){return m(e,v(e))}function x(e,t){return Math.hypot(e[1]-t[1],e[0]-t[0])}function S(e,t,n){let r=Math.sin(n),i=Math.cos(n),a=e[0]-t[0],o=e[1]-t[1],s=a*i-o*r,c=a*r+o*i;return[s+t[0],c+t[1]]}function C(e,t,n,r){let i=Math.sin(r),a=Math.cos(r),o=t[0]-n[0],s=t[1]-n[1],c=o*a-s*i,l=o*i+s*a;return e[0]=c+n[0],e[1]=l+n[1],e}function w(e,t,n){return c(e,f(u(t,e),n))}function te(e,t,n,r){let i=n[0]-t[0],a=n[1]-t[1];return e[0]=t[0]+i*r,e[1]=t[1]+a*r,e}function T(e,t,n){return c(e,f(t,n))}const E=[0,0],D=[0,0],O=[0,0];function k(e,n){let r=T(e,b(h(u(e,c(e,[1,1])))),-n),i=[],a=1/13;for(let n=a;n<=1;n+=a)i.push(S(r,e,t*2*n));return i}function A(e,n,r){let i=[],a=1/r;for(let r=a;r<=1;r+=a)i.push(S(n,e,t*r));return i}function j(e,t,n){let r=u(t,n),i=f(r,.5),a=f(r,.51);return[u(e,i),u(e,a),c(e,a),c(e,i)]}function M(e,n,r,i){let a=[],o=T(e,n,r),s=1/i;for(let n=s;n<1;n+=s)a.push(S(o,e,t*3*n));return a}function ne(e,t,n){return[c(e,f(t,n)),c(e,f(t,n*.99)),u(e,f(t,n*.99)),u(e,f(t,n))]}function N(e,t,n){return e===!1||e===void 0?0:e===!0?Math.max(t,n):e}function re(e,t,n){return e.slice(0,10).reduce((e,r)=>{let i=r.pressure;return t&&(i=o(e,r.distance,n)),(e+i)/2},e[0].pressure)}function P(e,n={}){let{size:r=16,smoothing:a=.5,thinning:f=.5,simulatePressure:m=!0,easing:_=e=>e,start:v={},end:b={},last:x=!1}=n,{cap:S=!0,easing:w=e=>e*(2-e)}=v,{cap:T=!0,easing:P=e=>--e*e*e+1}=b;if(e.length===0||r<=0)return[];let F=e[e.length-1].runningLength,I=N(v.taper,r,F),L=N(b.taper,r,F),R=(r*a)**2,z=[],B=[],V=re(e,m,r),H=i(r,f,e[e.length-1].pressure,_),U,W=e[0].vector,G=e[0].point,K=G,q=G,J=K,Y=!1;for(let n=0;n<e.length;n++){let{pressure:a}=e[n],{point:s,vector:h,distance:v,runningLength:b}=e[n],x=n===e.length-1;if(!x&&F-b<3)continue;f?(m&&(a=o(V,v,r)),H=i(r,f,a,_)):H=r/2,U===void 0&&(U=H);let S=b<I?w(b/I):1,T=F-b<L?P((F-b)/L):1;H=Math.max(.01,H*Math.min(S,T));let k=(x?e[n]:e[n+1]).vector,A=x?1:ee(h,k),j=ee(h,W)<0&&!Y,M=A!==null&&A<0;if(j||M){g(E,W),p(E,E,H);for(let e=0;e<=1;e+=.07692307692307693)d(D,s,E),C(D,D,s,t*e),q=[D[0],D[1]],z.push(q),l(O,s,E),C(O,O,s,t*-e),J=[O[0],O[1]],B.push(J);G=q,K=J,M&&(Y=!0);continue}if(Y=!1,x){g(E,h),p(E,E,H),z.push(u(s,E)),B.push(c(s,E));continue}te(E,k,h,A),g(E,E),p(E,E,H),d(D,s,E),q=[D[0],D[1]],(n<=1||y(G,q)>R)&&(z.push(q),G=q),l(O,s,E),J=[O[0],O[1]],(n<=1||y(K,J)>R)&&(B.push(J),K=J),V=a,W=h}let X=[e[0].point[0],e[0].point[1]],Z=e.length>1?[e[e.length-1].point[0],e[e.length-1].point[1]]:c(e[0].point,[1,1]),Q=[],$=[];if(e.length===1){if(!(I||L)||x)return k(X,U||H)}else{I||L&&e.length===1||(S?Q.push(...A(X,B[0],13)):Q.push(...j(X,z[0],B[0])));let t=h(s(e[e.length-1].vector));L||I&&e.length===1?$.push(Z):T?$.push(...M(Z,t,H,29)):$.push(...ne(Z,t,H))}return z.concat($,B.reverse(),Q)}const F=[0,0];function I(e){return e!=null&&e>=0}function L(e,t={}){let{streamline:i=.5,size:a=16,last:o=!1}=t;if(e.length===0)return[];let s=.15+(1-i)*.85,l=Array.isArray(e[0])?e:e.map(({x:e,y:t,pressure:r=n})=>[e,t,r]);if(l.length===2){let e=l[1];l=l.slice(0,-1);for(let t=1;t<5;t++)l.push(w(l[0],e,t/4))}l.length===1&&(l=[...l,[...c(l[0],r),...l[0].slice(2)]]);let u=[{point:[l[0][0],l[0][1]],pressure:I(l[0][2])?l[0][2]:.25,vector:[...r],distance:0,runningLength:0}],f=!1,p=0,m=u[0],h=l.length-1;for(let e=1;e<l.length;e++){let t=o&&e===h?[l[e][0],l[e][1]]:w(m.point,l[e],s);if(_(m.point,t))continue;let r=x(t,m.point);if(p+=r,e<h&&!f){if(p<a)continue;f=!0}d(F,m.point,t),m={point:t,pressure:I(l[e][2])?l[e][2]:n,vector:b(F),distance:r,runningLength:p},u.push(m)}return u[0].vector=u[1]?.vector||[0,0],u}function R(e,t={}){return P(L(e,t),t)}var z=R;exports.default=z,exports.getStroke=R,exports.getStrokeOutlinePoints=P,exports.getStrokePoints=L;
+; return exports; })();
+const INK_TOOLS = {
+  pen1: { k: "pen", c: "#221A18", s: 1.8 }, pen2: { k: "pen", c: "#6B1426", s: 1.8 }, pen3: { k: "pen", c: "#2B4C9B", s: 1.8 },
+  hl: { k: "hl", c: "#E2C675", s: 16 },
+};
+let ink = null;
+function setupInk(id, c) {
+  const sheet = $(".sheet");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "ink"); svg.setAttribute("aria-hidden", "true");
+  sheet.appendChild(svg);
+  ink = { id, sheet, svg, strokes: Array.isArray(c.data.ink) ? c.data.ink : [], undo: [], cur: null, erasing: false, changed: false,
+          tool: getMeta("ink_tool", "pen1"), mouse: false };
+  const fit = () => {
+    if (!ink || ink.sheet !== sheet) return;
+    const w = sheet.clientWidth || 1, h = sheet.scrollHeight;
+    svg.setAttribute("viewBox", `0 0 1 ${(h / w).toFixed(5)}`);
+    svg.style.height = h + "px";
+  };
+  fit();
+  try { new ResizeObserver(fit).observe(sheet); } catch (e) {}
+  drawInk();
+  const bar = $("#inkbar");
+  const paintBar = () => {
+    bar.querySelectorAll("[data-ink]").forEach((b) => b.classList.toggle("on", b.dataset.ink === ink.tool));
+    const m = bar.querySelector('[data-ink-act="mouse"]'); if (m) m.classList.toggle("on", ink.mouse);
+    sheet.classList.toggle("mouse-ink", ink.mouse);
+  };
+  paintBar();
+  bar.addEventListener("pointerdown", (e) => e.preventDefault());
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.ink) { ink.tool = b.dataset.ink; setMeta("ink_tool", ink.tool); }
+    else if (b.dataset.inkAct === "undo") { if (ink.undo.length) { ink.strokes = ink.undo.pop(); drawInk(); saveInk(); } else toast("Rien à annuler."); }
+    else if (b.dataset.inkAct === "mouse") { ink.mouse = !ink.mouse; toast(ink.mouse ? "La souris dessine sur la feuille." : "La souris écrit de nouveau du texte."); }
+    paintBar();
+  });
+  // Empêche le stylo de faire défiler la page, de sélectionner du texte ou de lancer l'écriture manuscrite d'iPadOS.
+  const isStylus = (e) => [...e.changedTouches].some((t) => t.touchType === "stylus");
+  sheet.addEventListener("touchstart", (e) => { if (isStylus(e)) e.preventDefault(); }, { passive: false });
+  sheet.addEventListener("touchmove", (e) => { if (isStylus(e) || ink.cur || ink.erasing) e.preventDefault(); }, { passive: false });
+  const drawsWith = (e) => e.pointerType === "pen" || (e.pointerType === "mouse" && ink.mouse && e.button === 0);
+  const pt = (e) => { const r = sheet.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width).toFixed(5), +((e.clientY - r.top) / r.width).toFixed(5), +(e.pressure || 0.5).toFixed(2)]; };
+  sheet.addEventListener("pointerdown", (e) => {
+    if (!drawsWith(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    try { sheet.setPointerCapture(e.pointerId); } catch (er) {}
+    sheet.classList.add("inking");
+    bar.classList.add("flash"); setTimeout(() => bar.classList.remove("flash"), 350);
+    ink.undo.push(ink.strokes.slice()); if (ink.undo.length > 60) ink.undo.shift();
+    if (ink.tool === "eraser") { ink.erasing = true; ink.changed = false; eraseAt(pt(e)); return; }
+    const t = INK_TOOLS[ink.tool] || INK_TOOLS.pen1;
+    const w = sheet.clientWidth || 1;
+    ink.cur = { k: t.k, c: t.c, s: +(t.s / w).toFixed(5), p: [pt(e)], pen: e.pointerType === "pen" };
+    ink.curEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.appendChild(ink.curEl);
+    paintStroke(ink.curEl, ink.cur);
+  }, true);
+  sheet.addEventListener("pointermove", (e) => {
+    if (!ink.cur && !ink.erasing) return;
+    e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of (evs.length ? evs : [e])) {
+      if (ink.erasing) eraseAt(pt(ev)); else ink.cur.p.push(pt(ev));
+    }
+    if (ink.cur) paintStroke(ink.curEl, ink.cur);
+  }, true);
+  const end = () => {
+    sheet.classList.remove("inking");
+    if (ink.erasing) { ink.erasing = false; if (ink.changed) saveInk(); else ink.undo.pop(); return; }
+    if (!ink.cur) return;
+    const st = ink.cur; delete st.pen; ink.cur = null; ink.curEl = null;
+    if (st.p.length === 1) st.p.push([st.p[0][0] + 0.0005, st.p[0][1], st.p[0][2]]);
+    ink.strokes.push(st); drawInk(); saveInk();
+  };
+  sheet.addEventListener("pointerup", end, true);
+  sheet.addEventListener("pointercancel", end, true);
+}
+function paintStroke(el, st) {
+  if (st.k === "hl") {
+    el.setAttribute("class", "hl");
+    el.setAttribute("d", "M" + st.p.map((q) => q[0] + " " + q[1]).join(" L"));
+    el.setAttribute("fill", "none"); el.setAttribute("stroke", st.c); el.setAttribute("stroke-opacity", ".55");
+    el.setAttribute("stroke-width", st.s); el.setAttribute("stroke-linecap", "round"); el.setAttribute("stroke-linejoin", "round");
+    return;
+  }
+  const usePressure = st.p.some((q) => q[2] !== 0.5);
+  // perfect-freehand travaille en pixels : on calcule sur une feuille virtuelle de 1000 px de large.
+  const K = 1000;
+  const o = PF.getStroke(st.p.map((q) => [q[0] * K, q[1] * K, q[2]]), { size: st.s * K * 2.2, thinning: usePressure ? 0.55 : 0.35, smoothing: 0.5, streamline: 0.45, simulatePressure: !usePressure, last: !ink || ink.cur !== st });
+  if (!o.length) return;
+  for (const q of o) { q[0] /= K; q[1] /= K; }
+  let d = `M${o[0][0].toFixed(5)} ${o[0][1].toFixed(5)}`;
+  for (let i = 1; i < o.length; i++) { const a = o[i - 1], b = o[i]; d += ` Q${a[0].toFixed(5)} ${a[1].toFixed(5)} ${((a[0] + b[0]) / 2).toFixed(5)} ${((a[1] + b[1]) / 2).toFixed(5)}`; }
+  el.setAttribute("d", d + "Z"); el.setAttribute("fill", st.c);
+}
+function drawInk() {
+  if (!ink) return;
+  const svg = ink.svg; svg.textContent = "";
+  for (const st of [...ink.strokes.filter((x) => x.k === "hl"), ...ink.strokes.filter((x) => x.k !== "hl")]) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "path"); paintStroke(el, st); svg.appendChild(el);
+  }
+}
+function eraseAt(q) {
+  const r = 14 / (ink.sheet.clientWidth || 1);
+  const before = ink.strokes.length;
+  ink.strokes = ink.strokes.filter((st) => !st.p.some((a) => Math.abs(a[0] - q[0]) < r + st.s / 2 && Math.abs(a[1] - q[1]) < r + st.s / 2));
+  if (ink.strokes.length !== before) { ink.changed = true; drawInk(); }
+}
+function saveInk() {
+  if (!ink) return;
+  ink.changed = false;
+  put("cours", { ink: ink.strokes }, ink.id);
+  const s = $("#saved"); if (s) s.textContent = syncReady() && navigator.onLine ? "Enregistré" : "Enregistré sur cet appareil";
+}
+
 /* ---------- Éditeur de cours ---------- */
 let edState = null;
 function closeEditor() {
+  ink = null;
   if (edState) { flushSave(); edState = null; }
 }
 function viewCours(v, id) {
@@ -811,10 +952,21 @@ function viewCours(v, id) {
         <span id="wc"></span>
       </div>
       <div id="ed" contenteditable="true" spellcheck="true" data-ph="Commence à écrire ton cours…">${c.data.html || ""}</div>
-    </article>`;
+    </article>
+    <div class="inkbar" id="inkbar" aria-label="Annotations">
+      <button type="button" data-ink="pen1" title="Stylo noir" aria-label="Stylo noir"><span class="dotc" style="--c:#221A18"></span></button>
+      <button type="button" data-ink="pen2" title="Stylo bordeaux" aria-label="Stylo bordeaux"><span class="dotc" style="--c:#6B1426"></span></button>
+      <button type="button" data-ink="pen3" title="Stylo bleu" aria-label="Stylo bleu"><span class="dotc" style="--c:#2B4C9B"></span></button>
+      <button type="button" data-ink="hl" title="Surligneur" aria-label="Surligneur"><span class="hlc"></span></button>
+      <button type="button" data-ink="eraser" title="Gomme" aria-label="Gomme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H9L4 15a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L13 18"/><path d="M8 9l7 7"/></svg></button>
+      <span class="sep"></span>
+      <button type="button" data-ink-act="undo" title="Annuler le dernier trait" aria-label="Annuler le dernier trait">${ICON.undo}</button>
+      <button type="button" class="mouse-only" data-ink-act="mouse" title="Annoter avec la souris" aria-label="Annoter avec la souris"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+    </div>`;
   edState = { id, timer: null };
   try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) {}
   const ed = $("#ed");
+  setupInk(id, c);
   const onChange = () => { $("#saved").textContent = "Modifications…"; clearTimeout(edState.timer); edState.timer = setTimeout(flushSave, 600); wordCount(); };
   ed.addEventListener("input", onChange);
   $("#title").addEventListener("input", onChange);
