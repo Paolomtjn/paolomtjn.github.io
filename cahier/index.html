@@ -594,7 +594,7 @@ function renderChrome() {
   $("#railnav").innerHTML = NAV.map(([n, h, l, i]) => `<a href="${h}" class="${activeName === n ? "on" : ""}">${ICON[i]}${l}</a>`).join("");
   $$("#rail .rail-foot a[data-route]").forEach((a) => a.classList.toggle("on", r.name === a.dataset.route));
   const openSubject = r.name === "matiere" ? r.id : r.name === "cours" ? (get(r.id)?.data.matiereId || "") : "";
-  $("#railtabs").innerHTML = subjects().map((m) => `<a class="tab ${isDark(m.data.couleur) ? "dark" : ""} ${openSubject === m.id ? "on" : ""}" style="--c:${m.data.couleur}" href="#/matiere/${m.id}">${esc(m.data.nom)}</a>`).join("") || `<p style="padding:0 6px;color:#AEB7EE;font-size:14px;margin:0">Aucune matière pour l'instant.</p>`;
+  $("#railtabs").innerHTML = subjects().map((m) => `<a class="tab ${isDark(m.data.couleur) ? "dark" : ""} ${openSubject === m.id ? "on" : ""}" style="--c:${m.data.couleur}" href="#/matiere/${m.id}">${esc(m.data.nom)}</a>`).join("") || `<p style="padding:0 6px;color:#E6D2B5;font-size:14px;margin:0">Aucune matière pour l'instant.</p>`;
   const tabActive = ["matiere", "cours", "matieres"].includes(r.name) ? "matieres" : r.name === "examens" ? "edt" : r.name;
   $("#tabbar").innerHTML = TABBAR.map(([n, h, l, i]) => `<a href="${h}" class="${tabActive === n ? "on" : ""}">${ICON[i]}<span>${l}</span></a>`).join("");
   updateSyncBadge();
