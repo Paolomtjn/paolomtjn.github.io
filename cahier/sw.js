@@ -1,10 +1,12 @@
 // Cahier : garde l'appli disponible sans connexion.
 // Ne touche qu'à ses propres caches (le site voisin, Studio, a les siens).
-const VERSION = 'cahier-v4';
+const VERSION = 'cahier-v5';
 const EXT = VERSION + '-ext';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/mammoth.min.js',
   './fonts/schibsted-grotesk-latin-wght-normal.woff2', './fonts/newsreader.woff2', './fonts/newsreader-italique.woff2',
-  './fonts/libre-bodoni-romain-latin.woff2', './fonts/libre-bodoni-romain-latin-ext.woff2', './fonts/libre-bodoni-italique-latin.woff2'];
+  './fonts/libre-bodoni-romain-latin.woff2', './fonts/libre-bodoni-romain-latin-ext.woff2', './fonts/cinzel-latin-400-normal.woff2', './fonts/cinzel-latin-700-normal.woff2', './fonts/im-fell-english-latin-400-normal.woff2', './fonts/uncial-antiqua-latin-400-normal.woff2',
+  './fonts/unifrakturmaguntia-latin-400-normal.woff2', './fonts/dm-serif-display-latin-400-normal.woff2', './fonts/special-elite-latin-400-normal.woff2', './fonts/archivo-black-latin-400-normal.woff2',
+  './fonts/playfair-display-latin-400-normal.woff2', './fonts/playfair-display-latin-700-normal.woff2', './fonts/libre-bodoni-italique-latin.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

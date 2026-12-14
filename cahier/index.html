@@ -21,6 +21,16 @@
 @font-face{font-family:"Libre Bodoni";font-style:normal;font-display:swap;font-weight:400 700;src:url(fonts/libre-bodoni-romain-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 @font-face{font-family:"Libre Bodoni";font-style:normal;font-display:swap;font-weight:400 700;src:url(fonts/libre-bodoni-romain-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
 @font-face{font-family:"Libre Bodoni";font-style:italic;font-display:swap;font-weight:400 700;src:url(fonts/libre-bodoni-italique-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Cinzel";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/cinzel-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Cinzel";font-style:normal;font-display:swap;font-weight:700;src:url(fonts/cinzel-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"IM Fell English";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/im-fell-english-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Uncial Antiqua";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/uncial-antiqua-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"UnifrakturMaguntia";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/unifrakturmaguntia-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Serif Display";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/dm-serif-display-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Special Elite";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/special-elite-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Archivo Black";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/archivo-black-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Playfair Display";font-style:normal;font-display:swap;font-weight:400;src:url(fonts/playfair-display-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Playfair Display";font-style:normal;font-display:swap;font-weight:700;src:url(fonts/playfair-display-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:"Newsreader";font-style:normal;font-display:swap;font-weight:200 800;src:url(fonts/newsreader.woff2) format("woff2")}
 @font-face{font-family:"Newsreader";font-style:italic;font-display:swap;font-weight:200 800;src:url(fonts/newsreader-italique.woff2) format("woff2")}
 :root{
@@ -68,11 +78,15 @@ a{color:inherit}
 .rail-sub{margin:20px 20px 8px;font-weight:700;font-size:12.5px;text-transform:uppercase;letter-spacing:.14em;color:var(--gold-light);display:flex;justify-content:space-between;align-items:center}
 .rail-sub button{background:none;border:0;color:#fff;font-weight:700;font-size:22px;line-height:1;padding:2px 6px;border-radius:6px}
 .rail-sub button:hover{background:rgba(255,255,255,.12)}
-.tabs{flex:1;overflow-y:auto;overflow-x:visible;padding:2px 0 10px 14px;margin-right:-22px;display:flex;flex-direction:column;gap:6px}
-.tab{display:block;position:relative;text-decoration:none;color:var(--graphite);background:var(--c);font-weight:700;font-size:15px;padding:8px 14px;border-radius:6px 12px 12px 6px;margin-right:22px;transition:margin-right .18s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:inset -2px 0 0 rgba(0,0,0,.08)}
-.tab:hover{margin-right:12px}
-.tab.on{margin-right:0;box-shadow:inset 4px 0 0 rgba(0,0,0,.18)}
-.tab.dark{color:#fff}
+.tabs{flex:1;overflow-y:auto;padding:2px 10px 10px;display:flex;flex-direction:column;gap:2px}
+.tab{display:flex;align-items:center;gap:11px;text-decoration:none;color:#F3EBDD;font-weight:600;font-size:15px;padding:4px 8px 4px 5px;border-radius:12px;transition:background .15s ease}
+.tab:hover{background:rgba(255,255,255,.08)}
+.tab .emb{width:28px;height:28px;border-radius:9px;background:var(--c);color:var(--fg);display:grid;place-items:center;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.18)}
+.tab .emb svg{width:17px;height:17px}
+.tab .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab .n{font-size:12px;font-weight:700;min-width:22px;text-align:center;padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.1);color:#E6D2B5}
+.tab.on{background:#F3EBDD;color:var(--ink)}
+.tab.on .n{background:var(--c);color:var(--fg)}
 .rail-foot{padding:10px 10px 0;display:flex;flex-direction:column;gap:6px}
 .sync{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:14px;color:#E6D2B5;background:none;border:0;text-align:left;border-radius:8px}
 .sync:hover{background:rgba(255,255,255,.08)}
@@ -152,11 +166,16 @@ h2.sec + .list,h2.sec + .empty{border-top:0}
 .chip.dark{color:#fff}
 
 /* Subject header */
-.subject-head{border-radius:18px;padding:26px 28px 22px;background:var(--c);margin-bottom:26px;position:relative}
-.subject-head.dark{color:#fff}
-.subject-head h1{margin:0;font-family:var(--display);font-size:44px;font-weight:700;letter-spacing:-.01em;line-height:1.05}
+.subject-head{border-radius:18px;padding:26px 28px 34px;background:var(--c);color:var(--fg,var(--graphite));margin-bottom:26px;position:relative;overflow:hidden}
+.subject-head::before{content:"";position:absolute;inset:0;background:var(--t-motif,none);opacity:.13;pointer-events:none}
+.subject-head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:14px;background:var(--t-motif,none);pointer-events:none}
+.subject-head > *{position:relative;z-index:1}
+.subject-head .emb{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.16);margin-bottom:12px}
+.subject-head .emb svg{width:26px;height:26px}
+.subject-head.dark{color:var(--fg,#fff)}
+.subject-head h1{margin:0;font-family:var(--t-font,var(--display));font-size:44px;font-weight:700;letter-spacing:-.01em;line-height:1.05}
 .subject-head p{margin:6px 0 0;font-weight:600;opacity:.8}
-.subject-head .tools{position:absolute;top:18px;right:18px;display:flex;gap:6px}
+.subject-head .tools{position:absolute;top:18px;right:18px;display:flex;gap:6px;z-index:2}
 .subject-head .tools .icon-btn{color:inherit;background:rgba(255,255,255,.35)}
 .subject-head.dark .tools .icon-btn{background:rgba(255,255,255,.18)}
 .seg{display:inline-flex;background:#E6D9C2;border-radius:12px;padding:4px;margin-bottom:22px}
@@ -219,6 +238,15 @@ h2.sec + .list,h2.sec + .empty{border-top:0}
 #ed table{border-collapse:collapse;margin:0}
 #ed td,#ed th{border:1px solid var(--seyes-strong);padding:0 8px}
 #ed img{max-width:100%}
+
+/* Style de la matière sur la feuille */
+.sheet.themed{background-color:var(--t-paper,var(--white))}
+.sheet.themed::before{content:"";position:absolute;left:0;right:0;top:0;height:12px;background:var(--t-motif,none);border-radius:6px 18px 0 0;pointer-events:none}
+.sheet.themed .title,.sheet.themed #ed h2{font-family:var(--t-font,var(--display));color:var(--t-ink,var(--ink))}
+.sheet.themed #ed h3{color:var(--t-ink,var(--ink));text-decoration-color:var(--t-accent,var(--margin))}
+.sheet.themed #ed b,.sheet.themed #ed strong{color:var(--t-ink,var(--ink))}
+.upper .title,.upper #ed h2,.subject-head.upper h1{text-transform:uppercase;letter-spacing:.01em}
+.subject-head.upper h1{font-size:38px}
 
 /* Annotations (Apple Pencil) */
 .sheet{position:relative}
@@ -363,7 +391,7 @@ const textOf = (html) => { const d = document.createElement("div"); d.innerHTML 
 
 const COLORS = ["#C9A465", "#2F5D3A", "#0F2A52", "#B4683E", "#E6D9C2", "#8FA06A", "#3E5C76", "#D9B8A0", "#5A4A44", "#9C7A54"];
 const DARK = new Set(["#2F5D3A", "#0F2A52", "#B4683E", "#3E5C76", "#5A4A44", "#9C7A54", "#3E9B5B", "#3A7BD5", "#8A5CC9", "#D9463B", "#6B7280"]);
-const isDark = (c) => DARK.has(c);
+const isDark = (c) => { const h = String(c || "").replace("#", ""); if (h.length !== 6) return DARK.has(c); const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.55; };
 
 const ICON = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>',
@@ -424,6 +452,60 @@ function setMeta(k, v) {
 }
 const getMeta = (k, d) => (mem.meta.has(k) ? mem.meta.get(k) : d);
 
+/* ---------- Styles de matière (une direction artistique par matière) ---------- */
+const svgUrl = (svg) => `url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, "%27").replace(/\(/g, "%28").replace(/\)/g, "%29")}')`;
+const EMB = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const THEMES = {
+  contrepied: { nom: "Contre-pied (bordeaux et or)", c: "#6B1426", fg: "#F3EBDD", paper: "#FBF7F0", rule: "#EFE6D6", ruleS: "#E2D2B4", ruleV: "#F3ECDF", margin: "#B8955C", ink: "#6B1426", accent: "#B8955C", font: '"Libre Bodoni", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='10' height='14'><rect width='10' height='14' fill='#6B1426'/><rect y='4' width='10' height='1.5' fill='#DDBD7E'/><rect y='8' width='10' height='1.5' fill='#DDBD7E'/></svg>`),
+    emb: EMB('<path d="M12 3l5 6-5 12-5-12z"/><path d="M12 3v9"/><circle cx="12" cy="13" r="1.2"/>') },
+  egypte: { nom: "Égypte antique (lapis et or)", c: "#1F4E8C", fg: "#F6E7B8", paper: "#FAF1DC", rule: "#EFDFBE", ruleS: "#E2C98F", ruleV: "#F4E8CF", margin: "#C9A227", ink: "#1F4E8C", accent: "#C9A227", font: '"Cinzel", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='28' height='14'><rect width='28' height='14' fill='#1F4E8C'/><path d='M0 14L7 4l7 10z' fill='#C9A227'/><path d='M14 14l7-10 7 10z' fill='#E9C46A'/><rect x='5' width='4' height='3' fill='#2A9D8F'/><rect x='19' width='4' height='3' fill='#B5442E'/></svg>`),
+    emb: EMB('<path d="M2 20h20L12 4z"/><path d="M12 4l3 16"/><path d="M7 14h7"/>') },
+  hieroglyphes: { nom: "Papyrus (encre noire et rubriques rouges)", c: "#B3261E", fg: "#FFF5E6", paper: "#F3E7C6", rule: "#E5D3A4", ruleS: "#D6BE85", ruleV: "#EBDDB6", margin: "#B3261E", ink: "#1C1A17", accent: "#B3261E", font: '"Cinzel", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'><rect width='12' height='12' fill='#E2CC94'/><path d='M0 3h12M0 8h12' stroke='#C9AE6C' stroke-width='1'/><path d='M3 0v12M9 0v12' stroke='#D4BC80' stroke-width='.8'/><rect y='10.5' width='12' height='1.5' fill='#B3261E'/></svg>`),
+    emb: EMB('<path d="M12 12c-2.2-1.6-3.3-3.6-3.3-5.3a3.3 3.3 0 0 1 6.6 0c0 1.7-1.1 3.7-3.3 5.3z"/><path d="M6 13h12"/><path d="M12 12v9"/>') },
+  louis14: { nom: "Grand Siècle (bleu roi et or)", c: "#1E3A8A", fg: "#F5E6B8", paper: "#FBF8F0", rule: "#ECE6D6", ruleS: "#DCCB9C", ruleV: "#F3EEE2", margin: "#C8A04A", ink: "#1E3A8A", accent: "#C8A04A", font: '"IM Fell English", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><rect width='22' height='22' fill='#1E3A8A'/><path d='M5.5 2l2 3.5-2 3.5-2-3.5z' fill='#E3C46F'/><path d='M16.5 13l2 3.5-2 3.5-2-3.5z' fill='#E3C46F'/><circle cx='16.5' cy='5.5' r='1' fill='#C8A04A'/><circle cx='5.5' cy='16.5' r='1' fill='#C8A04A'/></svg>`),
+    emb: EMB('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>') },
+  medieval: { nom: "Manuscrit médiéval (parchemin et rouge)", c: "#8E1B1B", fg: "#F6E7C1", paper: "#F6ECD3", rule: "#E9DAB5", ruleS: "#D8C18B", ruleV: "#F0E4C8", margin: "#2F5D3A", ink: "#8E1B1B", accent: "#2F5D3A", font: '"Uncial Antiqua", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#8E1B1B'/><path d='M8 0L16 8 8 16 0 8z' fill='none' stroke='#D9B86A' stroke-width='1.2'/><circle cx='8' cy='8' r='1.6' fill='#2F5D3A'/></svg>`),
+    emb: EMB('<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M12 3v18M5 11h14"/>') },
+  germanique: { nom: "Gothique (vert sapin et ocre)", c: "#2E4636", fg: "#F1E9D6", paper: "#F7F4EC", rule: "#E4E2D6", ruleS: "#C9C6B0", ruleV: "#EEECE3", margin: "#A47A2C", ink: "#2E4636", accent: "#A47A2C", font: '"UnifrakturMaguntia", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'><rect width='12' height='12' fill='#2E4636'/><path d='M0 12L12 0M-3 3l6-6M9 15l6-6' stroke='#A47A2C' stroke-width='1.1'/></svg>`),
+    emb: EMB('<path d="M6 21V10L5 9V5h2v2h2V5h2v2h2V5h2v2h2V5h2v4l-1 1v11z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>') },
+  eco: { nom: "Presse économique (saumon et vert)", c: "#1F5C4A", fg: "#FBEDE2", paper: "#FBEBDD", rule: "#F1D9C6", ruleS: "#E3BFA4", ruleV: "#F7E2D2", margin: "#1F5C4A", ink: "#1F5C4A", accent: "#C2462E", font: '"DM Serif Display", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='32' height='14'><rect width='32' height='14' fill='#1F5C4A'/><path d='M0 7h32M8 0v14M16 0v14M24 0v14' stroke='#3F7F69' stroke-width='.8'/><path d='M0 12l8-4 8 2 8-6 8 1' fill='none' stroke='#F2B8A0' stroke-width='1.6'/></svg>`),
+    emb: EMB('<path d="M4 20h16"/><path d="M5 16l4-5 3 3 6-8"/><path d="M14 6h4v4"/>') },
+  histmedias: { nom: "Machine à écrire (sépia)", c: "#4A3B2F", fg: "#F2EAD8", paper: "#F4EEE1", rule: "#E6DECB", ruleS: "#CFC2A6", ruleV: "#EEE8DA", margin: "#8A6A45", ink: "#3A2E25", accent: "#8A6A45", font: '"Special Elite", "Courier New", monospace',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='#4A3B2F'/><circle cx='2' cy='2' r='1.3' fill='#B59B78'/><circle cx='6' cy='6' r='.8' fill='#8A6A45'/></svg>`),
+    emb: EMB('<path d="M5 4h12v16H6a2 2 0 0 1-2-2V8h2"/><path d="M17 8h3v10a2 2 0 0 1-2 2"/><path d="M8 8h6M8 12h6M8 16h4"/>') },
+  socio: { nom: "Affiche (rouge et noir)", c: "#D7263D", fg: "#FFFFFF", paper: "#F7F6F2", rule: "#E8E6E0", ruleS: "#D2CFC6", ruleV: "#F0EFEA", margin: "#D7263D", ink: "#151515", accent: "#D7263D", font: '"Archivo Black", "Arial Black", sans-serif', upper: true,
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#D7263D'/><path d='M-4 4l8-8M0 16L16 0M12 20l8-8' stroke='#151515' stroke-width='4'/></svg>`),
+    emb: EMB('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8.2 7h7.6M7.2 9l3.7 7M16.8 9l-3.7 7"/>') },
+  anglais: { nom: "Broadsheet (marine et rouge)", c: "#0B2545", fg: "#FFFFFF", paper: "#FBFBF8", rule: "#E7EAEE", ruleS: "#C8CFD9", ruleV: "#F1F3F6", margin: "#C1121F", ink: "#0B2545", accent: "#C1121F", font: '"Playfair Display", Georgia, serif',
+    motif: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='12' height='14'><rect width='12' height='14' fill='#0B2545'/><path d='M3 0v14M9 0v14' stroke='#24426B' stroke-width='1'/><rect y='6' width='12' height='2' fill='#C1121F'/></svg>`),
+    emb: EMB('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>') },
+};
+function guessTheme(nom) {
+  const n = (nom || "").toLowerCase();
+  if (/(égypt|egypt)/.test(n) && /(langue|littér|litter|hiéro|hiero)/.test(n)) return "hieroglyphes";
+  if (/hiéro|hiero|papyrus/.test(n)) return "hieroglyphes";
+  if (/égypt|egypt|pharaon/.test(n)) return "egypte";
+  if (/louis|xiv|moderne|versailles/.test(n)) return "louis14";
+  if (/donjon|dragon|médiév|mediev|moyen/.test(n)) return "medieval";
+  if (/german|allema/.test(n)) return "germanique";
+  if (/histoire des médias|histoire des medias/.test(n)) return "histmedias";
+  if (/écono|econo|\béco\b/.test(n)) return "eco";
+  if (/socio/.test(n)) return "socio";
+  if (/anglais|english/.test(n)) return "anglais";
+  return "contrepied";
+}
+const themeKey = (m) => (m && m.data && THEMES[m.data.theme] ? m.data.theme : guessTheme(m && m.data && m.data.nom));
+const themeOf = (m) => THEMES[themeKey(m)];
+const col = (m) => (m && m.id ? themeOf(m).c : "#D8C8AE");
+const themeVars = (m) => { const t = themeOf(m); return `--c:${t.c};--fg:${t.fg};--t-paper:${t.paper};--seyes:${t.rule};--seyes-strong:${t.ruleS};--seyes-v:${t.ruleV};--margin:${t.margin};--t-ink:${t.ink};--t-accent:${t.accent};--t-font:${t.font.replace(/"/g, "'")};--t-motif:${t.motif}`; };
+
 /* ---------- Données ---------- */
 function put(kind, data, id) {
   const prev = id ? mem.items.get(id) : null;
@@ -442,7 +524,7 @@ const get = (id) => { const i = mem.items.get(id); return i && !i.deleted ? i : 
 const list = (kind) => [...mem.items.values()].filter((i) => i.kind === kind && !i.deleted);
 const subjects = () => list("matiere").sort((a, b) => (a.data.ordre ?? 0) - (b.data.ordre ?? 0) || a.data.nom.localeCompare(b.data.nom, "fr"));
 const subj = (id) => get(id) || { id: "", data: { nom: "Sans matière", couleur: "#D8C8AE" } };
-const subjColor = (id) => subj(id).data.couleur || "#D8C8AE";
+const subjColor = (id) => col(subj(id));
 const of = (kind, matiereId) => list(kind).filter((i) => i.data.matiereId === matiereId);
 
 function average(matiereId) {
@@ -616,7 +698,7 @@ function renderChrome() {
   $("#railnav").innerHTML = NAV.map(([n, h, l, i]) => `<a href="${h}" class="${activeName === n ? "on" : ""}">${ICON[i]}${l}</a>`).join("");
   $$("#rail .rail-foot a[data-route]").forEach((a) => a.classList.toggle("on", r.name === a.dataset.route));
   const openSubject = r.name === "matiere" ? r.id : r.name === "cours" ? (get(r.id)?.data.matiereId || "") : "";
-  $("#railtabs").innerHTML = subjects().map((m) => `<a class="tab ${isDark(m.data.couleur) ? "dark" : ""} ${openSubject === m.id ? "on" : ""}" style="--c:${m.data.couleur}" href="#/matiere/${m.id}">${esc(m.data.nom)}</a>`).join("") || `<p style="padding:0 6px;color:#E6D2B5;font-size:14px;margin:0">Aucune matière pour l'instant.</p>`;
+  $("#railtabs").innerHTML = subjects().map((m) => { const t = themeOf(m); return `<a class="tab ${openSubject === m.id ? "on" : ""}" style="--c:${t.c};--fg:${t.fg}" href="#/matiere/${m.id}" title="${esc(m.data.nom)}"><span class="emb">${t.emb}</span><span class="nm">${esc(m.data.nom)}</span><span class="n">${of("cours", m.id).length}</span></a>`; }).join("") || `<p style="padding:0 6px;color:#E6D2B5;font-size:14px;margin:0">Aucune matière pour l'instant.</p>`;
   const tabActive = ["matiere", "cours", "matieres"].includes(r.name) ? "matieres" : r.name === "examens" ? "edt" : r.name;
   $("#tabbar").innerHTML = TABBAR.map(([n, h, l, i]) => `<a href="${h}" class="${tabActive === n ? "on" : ""}">${ICON[i]}<span>${l}</span></a>`).join("");
   updateSyncBadge();
@@ -673,7 +755,7 @@ function viewHome(v) {
         ${todaySlots.length ? `<div>${todaySlots.map((s) => {
           const m = subj(s.data.matiereId);
           const state = offset === 0 ? (hm >= s.data.debut && hm < s.data.fin ? "now" : hm >= s.data.fin ? "past" : "") : "";
-          return `<div class="slot ${state}" style="--c:${m.data.couleur}">
+          return `<div class="slot ${state}" style="--c:${col(m)}">
             <div class="h">${esc(s.data.debut)}<small>${esc(s.data.fin)}</small></div><div class="mark"></div>
             <div><div class="t" style="font-weight:700">${esc(m.data.nom)}${s.data.type ? ` <span style="font-weight:500;color:var(--muted)">· ${esc(s.data.type)}</span>` : ""}</div><div class="s" style="font-size:14.5px;color:var(--muted)">${esc(s.data.salle || "")}</div></div>
             <button class="btn small ${state === "now" ? "" : "ghost"}" data-act="notes-for" data-id="${m.id}">Notes</button></div>`;
@@ -719,7 +801,7 @@ function avgBlock() {
   if (!subs.length) return `<div class="empty">Aucune note pour l'instant.<br><button class="btn small ghost" data-act="add-note">Ajouter une note</button></div>`;
   const g = generalAverage();
   return `<div class="general"><span class="big-n">${num(g, 2)}</span><span style="color:var(--muted);font-weight:600">de moyenne générale</span></div>
-    <ul class="list avg-list">${subs.map(([m, a]) => `<li class="item" style="--c:${m.data.couleur}"><span class="mark"></span><div class="body"><div class="t">${esc(m.data.nom)}</div></div><div class="right"><span class="big-n" style="font-size:22px;color:${a < 10 ? "var(--late)" : "var(--ink)"}">${num(a, 2)}</span></div><a class="cover" href="#/notes" aria-label="Notes de ${esc(m.data.nom)}"></a></li>`).join("")}</ul>`;
+    <ul class="list avg-list">${subs.map(([m, a]) => `<li class="item" style="--c:${col(m)}"><span class="mark"></span><div class="body"><div class="t">${esc(m.data.nom)}</div></div><div class="right"><span class="big-n" style="font-size:22px;color:${a < 10 ? "var(--late)" : "var(--ink)"}">${num(a, 2)}</span></div><a class="cover" href="#/notes" aria-label="Notes de ${esc(m.data.nom)}"></a></li>`).join("")}</ul>`;
 }
 
 /* ---------- Lignes réutilisables ---------- */
@@ -728,7 +810,7 @@ function devoirRow(d) {
   const n = d.data.echeance ? daysUntil(d.data.echeance) : null;
   const late = !d.data.fait && n != null && n < 0;
   const when = d.data.echeance ? `Pour ${whenLabel(d.data.echeance)}` : "Sans date";
-  return `<li class="item ${d.data.fait ? "done" : ""}" style="--c:${m.data.couleur}">
+  return `<li class="item ${d.data.fait ? "done" : ""}" style="--c:${col(m)}">
     <input type="checkbox" class="check act" data-act="toggle-devoir" data-id="${d.id}" ${d.data.fait ? "checked" : ""} aria-label="Marquer comme fait">
     <span class="mark"></span>
     <div class="body"><div class="t">${esc(d.data.titre)}</div><div class="s ${late ? "late" : ""}">${esc(m.data.nom)} · ${late ? "En retard, " + whenLabel(d.data.echeance) : when}</div>${d.data.details ? `<div class="s">${esc(d.data.details)}</div>` : ""}</div>
@@ -738,7 +820,7 @@ function devoirRow(d) {
 function examRow(e) {
   const m = subj(e.data.matiereId);
   const n = daysUntil(e.data.date);
-  return `<li class="item" style="--c:${m.data.couleur}"><span class="mark"></span>
+  return `<li class="item" style="--c:${col(m)}"><span class="mark"></span>
     <div class="body"><div class="t">${esc(e.data.titre)}</div><div class="s">${esc(m.data.nom)} · ${cap(fmtDate(e.data.date, { weekday: "long", day: "numeric", month: "long" }))}${e.data.heure ? " à " + esc(e.data.heure) : ""}${e.data.lieu ? " · " + esc(e.data.lieu) : ""}</div></div>
     <div class="count ${n <= 3 && n >= 0 ? "soon" : ""}">${n < 0 ? "fait" : n === 0 ? "auj." : n}<small>${n < 0 ? "" : n === 0 ? "" : n === 1 ? "jour" : "jours"}</small></div>
     <button class="icon-btn act" data-act="edit-examen" data-id="${e.id}" aria-label="Modifier">${ICON.pen}</button></li>`;
@@ -746,7 +828,7 @@ function examRow(e) {
 function coursRow(c) {
   const m = subj(c.data.matiereId);
   const ex = textOf(c.data.html).slice(0, 110);
-  return `<li class="item" style="--c:${m.data.couleur}"><span class="mark"></span>
+  return `<li class="item" style="--c:${col(m)}"><span class="mark"></span>
     <div class="body"><div class="t">${esc(c.data.titre || "Sans titre")}</div><div class="s">${esc(m.data.nom)} · ${c.data.date ? fmtDate(c.data.date, { day: "numeric", month: "long" }) : ""}${ex ? " · " + esc(ex) : ""}</div></div>
     <a class="cover" href="#/cours/${c.id}" aria-label="Ouvrir ${esc(c.data.titre || "le cours")}"></a></li>`;
 }
@@ -756,7 +838,7 @@ function viewMatieres(v) {
   const subs = subjects();
   v.innerHTML = `<h1 class="page-title">Matières</h1><p class="lede">Un intercalaire par matière, avec tous ses cours.</p>
     ${subs.length ? "" : welcomeBlock()}
-    <ul class="list">${subs.map((m) => { const n = of("cours", m.id).length; return `<li class="item" style="--c:${m.data.couleur}"><span class="mark" style="width:14px"></span><div class="body"><div class="t">${esc(m.data.nom)}</div><div class="s">${n} cours${m.data.prof ? " · " + esc(m.data.prof) : ""}</div></div><a class="cover" href="#/matiere/${m.id}"></a></li>`; }).join("")}</ul>
+    <ul class="list">${subs.map((m) => { const n = of("cours", m.id).length; return `<li class="item" style="--c:${col(m)}"><span class="mark" style="width:14px"></span><div class="body"><div class="t">${esc(m.data.nom)}</div><div class="s">${n} cours${m.data.prof ? " · " + esc(m.data.prof) : ""}</div></div><a class="cover" href="#/matiere/${m.id}"></a></li>`; }).join("")}</ul>
     <div class="row-actions" style="margin-top:18px"><button class="btn ghost" data-act="add-subject">${ICON.plus}Nouvelle matière</button></div>`;
 }
 
@@ -767,9 +849,10 @@ function viewMatiere(v, id) {
   const devs = of("devoir", id).filter((d) => !d.data.fait).sort((a, b) => (a.data.echeance || "9").localeCompare(b.data.echeance || "9"));
   const exs = of("examen", id).filter((e) => daysUntil(e.data.date) >= 0).sort((a, b) => a.data.date.localeCompare(b.data.date));
   const avg = average(id);
-  const dark = isDark(m.data.couleur);
+  const dark = isDark(col(m));
   v.innerHTML = `
-    <header class="subject-head ${dark ? "dark" : ""}" style="--c:${m.data.couleur}">
+    <header class="subject-head ${dark ? "dark" : ""} ${themeOf(m).upper ? "upper" : ""}" style="${themeVars(m)}">
+      <span class="emb">${themeOf(m).emb}</span>
       <h1>${esc(m.data.nom)}</h1>
       <p>${[m.data.prof, `${cours.length} cours`, avg != null ? `moyenne ${num(avg, 2)}` : ""].filter(Boolean).map(esc).join(" · ")}</p>
       <div class="tools"><button class="icon-btn" data-act="edit-subject" data-id="${id}" aria-label="Modifier la matière">${ICON.pen}</button></div>
@@ -925,13 +1008,13 @@ function viewCours(v, id) {
   const m = subj(c.data.matiereId);
   v.innerHTML = `
     <div class="editor-top">
-      <a class="crumb ${isDark(m.data.couleur) ? "dark" : ""}" style="--c:${m.data.couleur}" href="#/matiere/${m.id}">${ICON.back}${esc(m.data.nom)}</a>
+      <a class="crumb ${isDark(col(m)) ? "dark" : ""}" style="--c:${col(m)};color:${themeOf(m).fg}" href="#/matiere/${m.id}">${ICON.back}${esc(m.data.nom)}</a>
       <span class="spacer"></span>
       <span class="saved" id="saved">Enregistré</span>
       <button class="icon-btn" data-act="print" aria-label="Imprimer ou exporter en PDF">${ICON.print}</button>
       <button class="icon-btn" data-act="delete-cours" data-id="${id}" aria-label="Supprimer ce cours">${ICON.trash}</button>
     </div>
-    <div class="toolbar" role="toolbar" aria-label="Mise en forme">
+    <div class="toolbar" role="toolbar" aria-label="Mise en forme" style="background:${col(m)}">
       <button type="button" data-cmd="h2" title="Titre">Titre</button>
       <button type="button" data-cmd="h3" title="Sous-titre">Sous-titre</button>
       <button type="button" data-cmd="p" title="Texte normal">Texte</button>
@@ -947,7 +1030,7 @@ function viewCours(v, id) {
       <button type="button" data-cmd="undo" title="Annuler" aria-label="Annuler">${ICON.undo}</button>
       <button type="button" data-cmd="redo" title="Rétablir" aria-label="Rétablir">${ICON.redo}</button>
     </div>
-    <article class="sheet">
+    <article class="sheet themed ${themeOf(m).upper ? "upper" : ""}" style="${themeVars(m)}">
       <input class="title" id="title" value="${esc(c.data.titre || "")}" placeholder="Titre du cours" aria-label="Titre du cours">
       <div class="meta">
         <input type="date" id="cdate" value="${esc(c.data.date || todayISO())}" aria-label="Date du cours">
@@ -1106,7 +1189,7 @@ function viewEdt(v) {
     <div class="week" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map((d) => {
       const ds = slots.filter((s) => Number(s.data.jour) === d).sort((a, b) => a.data.debut.localeCompare(b.data.debut));
       return `<div class="day ${d === today ? "is-today" : ""}"><h3>${DAYS[d]}</h3>
-        ${ds.map((s) => { const m = subj(s.data.matiereId); return `<div class="class" style="--c:${m.data.couleur}" data-act="edit-creneau" data-id="${s.id}" role="button" tabindex="0"><b>${esc(m.data.nom)}</b><span>${esc(s.data.debut)}–${esc(s.data.fin)}${s.data.type ? " · " + esc(s.data.type) : ""}${s.data.salle ? "<br>" + esc(s.data.salle) : ""}</span></div>`; }).join("")}
+        ${ds.map((s) => { const m = subj(s.data.matiereId); return `<div class="class" style="--c:${col(m)}" data-act="edit-creneau" data-id="${s.id}" role="button" tabindex="0"><b>${esc(m.data.nom)}</b><span>${esc(s.data.debut)}–${esc(s.data.fin)}${s.data.type ? " · " + esc(s.data.type) : ""}${s.data.salle ? "<br>" + esc(s.data.salle) : ""}</span></div>`; }).join("")}
         <button class="add" data-act="add-creneau" data-day="${d}">+ Ajouter</button></div>`;
     }).join("")}</div>
     ${showSat ? "" : `<p style="margin-top:16px"><button class="btn small ghost" data-act="add-creneau" data-day="6">Ajouter un cours le samedi</button></p>`}`;
@@ -1135,7 +1218,7 @@ function viewNotes(v) {
     <div class="grid2">${subs.map((m) => {
       const ns = of("note", m.id).sort((a, b) => (a.data.date || "").localeCompare(b.data.date || ""));
       const a = average(m.id);
-      return `<section class="block" style="--c:${m.data.couleur}">
+      return `<section class="block" style="--c:${col(m)}">
         <div class="subject-avg"><h3><i></i>${esc(m.data.nom)}</h3><span class="big-n" style="font-size:26px;color:${a != null && a < 10 ? "var(--late)" : "var(--ink)"}">${a != null ? num(a, 2) : "–"}</span></div>
         ${ns.length ? `<table class="grades"><tbody>${ns.map((n) => `<tr><td>${esc(n.data.intitule || "Note")}<div style="font-size:13.5px;color:var(--muted)">${n.data.date ? fmtDate(n.data.date, { day: "numeric", month: "short" }) : ""}</div></td><td class="c">coef ${esc(n.data.coef || 1)}</td><td class="v">${num(n.data.valeur, Number(n.data.valeur) % 1 ? 1 : 0)}<span style="color:var(--muted);font-weight:500">/${esc(n.data.sur)}</span></td><td style="width:36px"><button class="icon-btn" data-act="edit-note" data-id="${n.id}" aria-label="Modifier">${ICON.pen}</button></td></tr>`).join("")}</tbody></table>`
           : `<div class="empty" style="padding:10px 0">Pas encore de note. <button class="btn small ghost" data-act="add-note" data-id="${m.id}">Ajouter</button></div>`}
@@ -1159,7 +1242,7 @@ function viewSearch(v) {
       const m = subj(c.data.matiereId);
       const start = Math.max(0, i - 60), snip = all.slice(start, i + s.length + 80);
       const k = i - start;
-      return `<li class="item hit" style="--c:${m.data.couleur}"><span class="mark"></span><div class="body"><div class="t">${esc(c.data.titre || "Sans titre")}</div><div class="s">${esc(m.data.nom)} · ${start ? "…" : ""}${esc(snip.slice(0, k))}<mark>${esc(snip.slice(k, k + s.length))}</mark>${esc(snip.slice(k + s.length))}…</div></div><a class="cover" href="#/cours/${c.id}"></a></li>`;
+      return `<li class="item hit" style="--c:${col(m)}"><span class="mark"></span><div class="body"><div class="t">${esc(c.data.titre || "Sans titre")}</div><div class="s">${esc(m.data.nom)} · ${start ? "…" : ""}${esc(snip.slice(0, k))}<mark>${esc(snip.slice(k, k + s.length))}</mark>${esc(snip.slice(k + s.length))}…</div></div><a class="cover" href="#/cours/${c.id}"></a></li>`;
     }).join("")}</ul>` : `<div class="empty">Aucun cours ne contient « ${esc(q.value.trim())} ».</div>`;
   };
   q.addEventListener("input", run);
@@ -1197,7 +1280,7 @@ function viewSettings(v) {
     <div class="field"><input id="prenom" value="${esc(getMeta("prenom", "Paolo"))}" aria-label="Prénom"></div></section>
 
   <section class="panel"><h2>Matières</h2><p>Nom, couleur d'intercalaire, professeur et coefficient pour la moyenne générale.</p>
-    <ul class="list">${subs.map((m) => `<li class="item" style="--c:${m.data.couleur}"><span class="mark" style="width:14px"></span><div class="body"><div class="t">${esc(m.data.nom)}</div><div class="s">${[m.data.prof, `coef ${m.data.coef || 1}`].filter(Boolean).map(esc).join(" · ")}</div></div><button class="icon-btn" data-act="edit-subject" data-id="${m.id}" aria-label="Modifier">${ICON.pen}</button></li>`).join("")}</ul>
+    <ul class="list">${subs.map((m) => `<li class="item" style="--c:${col(m)}"><span class="mark" style="width:14px"></span><div class="body"><div class="t">${esc(m.data.nom)}</div><div class="s">${[m.data.prof, `coef ${m.data.coef || 1}`].filter(Boolean).map(esc).join(" · ")}</div></div><button class="icon-btn" data-act="edit-subject" data-id="${m.id}" aria-label="Modifier">${ICON.pen}</button></li>`).join("")}</ul>
     <div class="row-actions" style="margin:14px 0 0"><button class="btn small" data-act="add-subject">${ICON.plus}Nouvelle matière</button></div></section>
 
   <section class="panel" id="sync-panel"><h2>Synchroniser mes appareils</h2>
@@ -1336,6 +1419,7 @@ function fieldHTML(f, val) {
   if (f.type === "subject") input = `<select id="${id}" name="${f.name}" required>${subjects().map((s) => `<option value="${s.id}" ${s.id === v ? "selected" : ""}>${esc(s.data.nom)}</option>`).join("")}</select>`;
   else if (f.type === "day") input = `<select id="${id}" name="${f.name}">${[1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}" ${Number(v) === d ? "selected" : ""}>${DAYS[d]}</option>`).join("")}</select>`;
   else if (f.type === "color") input = `<div class="swatches" role="radiogroup">${COLORS.map((c) => `<label style="--c:${c}" title="${c}"><input type="radio" name="${f.name}" value="${c}" ${c === v ? "checked" : ""}><span></span></label>`).join("")}</div>`;
+  else if (f.type === "select") input = `<select id="${id}" name="${f.name}">${f.options.map(([k, l]) => `<option value="${k}" ${k === (v || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   else if (f.type === "textarea") input = `<textarea id="${id}" name="${f.name}" rows="3" placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`;
   else input = `<input id="${id}" name="${f.name}" type="${f.type || "text"}" value="${esc(v)}" ${f.required ? "required" : ""} ${f.step ? `step="${f.step}"` : ""} ${f.min != null ? `min="${f.min}"` : ""} placeholder="${esc(f.ph || "")}" inputmode="${f.type === "number" ? "decimal" : "text"}">`;
   return `<div class="field" ${f.half ? 'data-half="1"' : ""}><label for="${id}">${esc(f.label)}</label>${input}${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ""}</div>`;
@@ -1396,7 +1480,7 @@ const F_SUBJECT = [
   { name: "nom", label: "Nom de la matière", required: true, ph: "Histoire moderne" },
   { name: "prof", label: "Professeur", ph: "M. Dupont", half: true },
   { name: "coef", label: "Coefficient", type: "number", step: "0.5", min: 0, half: true, hint: "Pour la moyenne générale" },
-  { name: "couleur", label: "Couleur de l'intercalaire", type: "color" },
+  { name: "theme", label: "Style de la matière", type: "select", options: [["", "Automatique (selon le nom)"], ...Object.entries(THEMES).map(([k, t]) => [k, t.nom])] },
 ];
 async function editSubject(id) {
   const m = id ? get(id) : null;
