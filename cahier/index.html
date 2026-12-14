@@ -276,6 +276,7 @@ h2.sec + .list,h2.sec + .empty{border-top:0}
 
 /* Annotations (Apple Pencil) */
 .sheet{position:relative}
+.sheet.pen-on #ed{caret-color:transparent}
 .ink{position:absolute;left:0;top:0;width:100%;pointer-events:none;overflow:visible;z-index:3}
 .ink .hl{mix-blend-mode:multiply}
 .sheet.inking #ed{-webkit-user-select:none;user-select:none}
@@ -423,6 +424,7 @@ dialog::backdrop{background:rgba(34,26,24,.28);-webkit-backdrop-filter:blur(6px)
   .toolbar{top:calc(84px + var(--safe-t))}
 }
 
+@media (min-width:600px) and (max-width:899px){.toolbar{flex-wrap:wrap;overflow-x:visible}}
 @media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important}}
 @media print{#rail,#topbar,#tabbar,.toolbar,.editor-top{display:none !important}#main{margin:0;padding:0}.sheet{box-shadow:none}}
 </style>
@@ -1020,7 +1022,27 @@ function setupInk(id, c) {
   });
   // Empêche le stylo de faire défiler la page, de sélectionner du texte ou de lancer l'écriture manuscrite d'iPadOS.
   const isStylus = (e) => [...e.changedTouches].some((t) => t.touchType === "stylus");
-  sheet.addEventListener("touchstart", (e) => { if (isStylus(e)) e.preventDefault(); }, { passive: false });
+  // Le Pencil dessine, il n'écrit jamais du texte : tant qu'il sert, le texte n'est plus modifiable,
+  // ce qui empêche iPadOS (« Griffonner ») de transformer l'écriture manuscrite en texte.
+  // Un appui du doigt, la souris ou le clavier rendent le texte de nouveau modifiable.
+  const edEl = $("#ed"), titleEl = $("#title");
+  const penMode = (on) => {
+    if (!edEl) return;
+    edEl.contentEditable = on ? "false" : "true";
+    if (titleEl) titleEl.readOnly = on;
+    sheet.classList.toggle("pen-on", on);
+  };
+  sheet.addEventListener("touchstart", (e) => {
+    if (isStylus(e)) { penMode(true); e.preventDefault(); }
+    else if ([...e.changedTouches].some((t) => t.touchType === "direct") && edEl.contentEditable === "false") {
+      // Un appui du doigt rend la main au clavier (le défilement au doigt, lui, ne change rien).
+      const t0 = e.changedTouches[0], x = t0.clientX, y = t0.clientY, start = Date.now();
+      const up = (ev) => { const t1 = ev.changedTouches[0]; if (Date.now() - start < 350 && Math.hypot(t1.clientX - x, t1.clientY - y) < 10) penMode(false); sheet.removeEventListener("touchend", up); };
+      sheet.addEventListener("touchend", up);
+    }
+  }, { passive: false, capture: true });
+  sheet.addEventListener("pointerdown", (e) => { if (e.pointerType === "pen") penMode(true); else if (e.pointerType === "mouse" && !ink.mouse) penMode(false); }, true);
+  document.addEventListener("keydown", () => { if (edEl && edEl.contentEditable === "false" && ink && ink.sheet === sheet) penMode(false); }, { once: false });
   sheet.addEventListener("touchmove", (e) => { if (isStylus(e) || ink.cur || ink.erasing) e.preventDefault(); }, { passive: false });
   const drawsWith = (e) => e.pointerType === "pen" || (e.pointerType === "mouse" && ink.mouse && e.button === 0);
   const pt = (e) => { const r = sheet.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width).toFixed(5), +((e.clientY - r.top) / r.width).toFixed(5), +(e.pressure || 0.5).toFixed(2)]; };
@@ -1121,9 +1143,9 @@ function viewCours(v, id) {
       <button type="button" data-cmd="h3" title="Sous-titre">Sous-titre</button>
       <button type="button" data-cmd="p" title="Texte normal">Texte</button>
       <span class="sep"></span>
-      <button type="button" data-cmd="bold" title="Gras"><b>G</b></button>
-      <button type="button" data-cmd="italic" title="Italique"><i style="font-family:var(--text)">I</i></button>
-      <button type="button" data-cmd="underline" title="Souligné"><u>S</u></button>
+      <button type="button" data-cmd="bold" title="Gras (⌘B)"><b style="font-weight:900">Gras</b></button>
+      <button type="button" data-cmd="italic" title="Italique (⌘I)"><i style="font-family:var(--text);font-size:17px">Italique</i></button>
+      <button type="button" data-cmd="underline" title="Souligné (⌘U)"><u>Souligné</u></button>
       <button type="button" data-cmd="hl" title="Surligner"><span style="background:var(--hl);color:var(--graphite);padding:0 5px;border-radius:4px">Surligner</span></button>
       <span class="sep"></span>
       <button type="button" data-cmd="insertUnorderedList" title="Liste à puces" aria-label="Liste à puces">${ICON.ul}</button>
