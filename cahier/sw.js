@@ -1,9 +1,10 @@
 // Cahier : garde l'appli disponible sans connexion.
 // Ne touche qu'à ses propres caches (le site voisin, Studio, a les siens).
-const VERSION = 'cahier-v1';
+const VERSION = 'cahier-v2';
 const EXT = VERSION + '-ext';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/mammoth.min.js',
-  './fonts/literata-latin-standard-normal.woff2', './fonts/literata-latin-standard-italic.woff2', './fonts/schibsted-grotesk-latin-wght-normal.woff2'];
+  './fonts/schibsted-grotesk-latin-wght-normal.woff2', './fonts/newsreader.woff2', './fonts/newsreader-italique.woff2',
+  './fonts/libre-bodoni-romain-latin.woff2', './fonts/libre-bodoni-romain-latin-ext.woff2', './fonts/libre-bodoni-italique-latin.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
