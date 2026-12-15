@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Donjons & Dragons · Révisions</title>
+<meta name="theme-color" content="#1d4a3c">
+<meta name="description" content="Jeu de révision du cours « Donjons & Dragons » (CM 1 à 9) : personnages, dates, notions, royaumes. Cartes, quiz, frise, qui suis-je, chrono et mode Donjon.">
+<style>
+@font-face{font-family:"Uncial Antiqua";src:url(fonts/uncial-antiqua-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Alegreya;src:url(fonts/alegreya-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Alegreya;src:url(fonts/alegreya-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:Alegreya;src:url(fonts/alegreya-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Alegreya;src:url(fonts/alegreya-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:Alegreya;src:url(fonts/alegreya-latin-800-normal.woff2) format("woff2");font-weight:800;font-display:swap}
+
+/* VOICE  un carnet de révision qui se joue comme un donjon
+   IDEA   le même manuscrit vert et or que le PDF du cours : créneaux, lettrines, dates à l'encre rouge, noms à l'encre verte
+   TYPE   Uncial Antiqua (titres, noms, lettrines) + Alegreya (texte, épais et lisible)
+   COLOUR vert sapin, or, vélin, rouge rubrique ; nuit = même vert, fond encre */
+:root{color-scheme:light dark;
+--vel:light-dark(#f6efdd,#14110c);--vel2:light-dark(#efe5cb,#1d1912);--card:light-dark(#fffaf0,#211c14);
+--ink:light-dark(#251e17,#f1e8d4);--mut:light-dark(#6b6253,#b9ad94);--line:light-dark(#dccfae,#3a3224);
+--vert:#1d4a3c;--vertc:light-dark(#1d4a3c,#7fc4a8);--or:#c9a24a;--ord:light-dark(#8a6a1f,#e2c278);
+--rouge:light-dark(#9b2417,#ff8f80);--rougebg:light-dark(#f7e3dc,#3a1a14);--okbg:light-dark(#e2f0e7,#173429);--ok:light-dark(#1f6b4b,#7fd6ad);
+--roy:light-dark(#5a3a7a,#c9a8ee);--shadow:0 1px 0 var(--line),0 14px 30px -22px rgba(30,20,0,.55)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--vel);color:var(--ink);font:17px/1.5 Alegreya,Georgia,serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{max-width:1060px;margin:0 auto;padding-left:max(14px,4vw);padding-right:max(14px,4vw)}
+.unc{font-family:"Uncial Antiqua",Georgia,serif;font-weight:400}
+/* bandeau */
+.top{background:var(--vert);color:#f6efdd;position:relative}
+.cren{display:block;width:100%;height:14px;color:var(--vel)}
+.hd{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between;padding-top:16px;padding-bottom:14px}
+.ttl{display:flex;gap:14px;align-items:center}
+.seal{flex:none;width:58px;height:58px;border:2px solid var(--or);border-radius:10px;display:grid;place-items:center;background:#173d31;box-shadow:inset 0 0 0 3px #1d4a3c,inset 0 0 0 4px rgba(201,162,74,.6)}
+.seal span{font:400 34px/1 "Uncial Antiqua",serif;color:var(--or)}
+h1{margin:0;font:400 clamp(28px,5vw,44px)/1.05 "Uncial Antiqua",Georgia,serif;color:#fff}
+.sub{margin:4px 0 0;color:#d9ccaa;font-style:italic}
+.prog{flex:0 1 300px;min-width:220px}
+.pl{display:flex;justify-content:space-between;font-weight:700}
+.bar{height:10px;border-radius:6px;background:rgba(255,255,255,.15);margin-top:6px;overflow:hidden;display:flex}
+.bar i{display:block;height:100%;background:var(--or);transition:width .4s}
+.bar i.b2{background:rgba(201,162,74,.45)}
+.pl2{font-size:14px;color:#d9ccaa;margin-top:4px}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-top:4px}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;color:#f6efdd;text-decoration:none;font-weight:700;padding:11px 15px;border-radius:10px 10px 0 0;min-height:44px;display:flex;align-items:center;gap:7px}
+.tabs a svg{width:18px;height:18px;flex:none}
+.tabs a:hover{background:rgba(255,255,255,.08)}
+.tabs a[aria-current=page]{background:var(--vel);color:var(--ink)}
+.tabs a[aria-current=page] svg{color:var(--vertc)}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+/* filtres */
+.opts{padding-top:16px}
+.frow{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.chip{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;min-height:40px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px}
+.chip small{color:var(--mut);font-weight:500}
+.chip[aria-pressed=true]{background:var(--vert);border-color:var(--vert);color:#fff}
+.chip[aria-pressed=true] small{color:#cfe2d8}
+.chip .dot{width:10px;height:10px;border-radius:50%}
+.row2{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:8px}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:8px 13px;min-height:42px;font-weight:700;font-size:15px}
+.seg button+button{border-left:1.5px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--vel2);color:var(--vertc);box-shadow:inset 0 -3px 0 var(--or)}
+.seg.off{display:none}
+.chk{display:inline-flex;gap:8px;align-items:center;min-height:42px;font-weight:500}
+.chk input{width:20px;height:20px;accent-color:var(--vert)}
+main{padding-top:14px;padding-bottom:60px}
+.view[hidden]{display:none}
+.hint{color:var(--mut);font-size:15px}
+/* types */
+.tag{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--mut)}
+.tag b{display:inline-block;padding:2px 9px;border-radius:6px;color:#fff;font-weight:700}
+.t-p b,.t-l b{background:var(--vert)}.t-d b{background:#9b2417}.t-n b{background:var(--ord)}.t-r b{background:#5a3a7a}
+.k{margin:0;text-wrap:balance;line-height:1.15}
+.k.p,.k.l{font:400 clamp(26px,4.6vw,40px)/1.15 "Uncial Antiqua",serif;color:var(--vertc)}
+.k.d{font:800 clamp(30px,6vw,52px)/1.05 Alegreya,serif;color:var(--rouge);letter-spacing:-.01em}
+.k.n{font:800 clamp(26px,4.8vw,40px)/1.15 Alegreya,serif;background:linear-gradient(transparent 58%,color-mix(in srgb,var(--or) 45%,transparent) 58%);padding:0 .15em;display:inline}
+.k.r{font:400 clamp(26px,4.6vw,40px)/1.15 "Uncial Antiqua",serif;color:var(--roy)}
+.v{margin:0;font-size:clamp(19px,2.6vw,24px);line-height:1.35;font-weight:500;max-width:36ch;text-wrap:balance}
+.sb{color:var(--ord);font-weight:700;font-size:16px}
+.qq{color:var(--mut);font-style:italic;font-size:16px}
+/* carte */
+.stage{max-width:820px;margin:0 auto;perspective:1600px}
+.card{position:relative;height:clamp(320px,50vh,430px);border-radius:16px;cursor:pointer}
+.in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.2,1)}
+.in.nt{transition:none}
+.card.f .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:46px clamp(18px,4vw,44px) 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;overflow:auto;box-shadow:var(--shadow)}
+.face::before{content:"";position:absolute;inset:7px;border:1px solid color-mix(in srgb,var(--or) 50%,transparent);border-radius:11px;pointer-events:none}
+.back{transform:rotateY(180deg)}
+.lab{position:absolute;top:16px;left:20px;right:20px;display:flex;justify-content:space-between;gap:10px}
+.lvl{display:inline-flex;gap:3px;align-items:center}
+.lvl i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--or)}
+.lvl i.on{background:var(--or)}
+.ctl{max-width:820px;margin:16px auto 0;display:grid;grid-template-columns:auto 1fr auto 1fr auto;gap:10px;align-items:center}
+.pos{font-weight:800;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ic{width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);font-size:20px;font-weight:700}
+.btn{min-height:50px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:800;padding:10px 16px}
+.b-bad{color:var(--rouge);border-color:color-mix(in srgb,var(--rouge) 45%,var(--line))}
+.b-good{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.primary{min-height:50px;border-radius:12px;border:0;background:var(--vert);color:#fff;font-weight:800;padding:10px 22px}
+.primary:disabled{opacity:.45;cursor:default}
+.ghost{min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:transparent;padding:8px 14px;font-weight:700}
+.ctl2{max-width:820px;margin:12px auto 0;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+/* boîtes communes */
+.box{max-width:820px;margin:0 auto}
+.qhead{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:space-between;align-items:center;color:var(--mut);font-weight:700;margin-bottom:12px}
+.qhead select{border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:6px 8px;min-height:40px;margin-left:6px}
+.qp{position:relative;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:48px clamp(16px,4vw,40px) 26px;text-align:center;min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:var(--shadow)}
+.o4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.o4 button{min-height:66px;text-align:left;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;font-size:17px;line-height:1.3}
+.o4 button>b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--vel2);display:grid;place-items:center;font-size:14px;color:var(--mut)}
+.o4 button.kd{font-weight:800;color:var(--rouge);font-size:19px}
+.o4 button.kp,.o4 button.kl{font-family:"Uncial Antiqua",serif;color:var(--vertc)}
+.o4 button.kr{font-family:"Uncial Antiqua",serif;color:var(--roy)}
+.o4 button.kn{font-weight:800}
+.o4 button:hover:not(:disabled){border-color:var(--vert)}
+.o4 button.ok{background:var(--okbg);border-color:var(--ok)}
+.o4 button.no{background:var(--rougebg);border-color:var(--rouge)}
+.o4 button:disabled{cursor:default}
+.fb{min-height:28px;margin:14px 0 0;font-weight:700}
+.fb.ok{color:var(--ok)}.fb.no{color:var(--rouge)}
+.foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:12px}
+.end{background:var(--vel2);border:1.5px solid var(--line);border-radius:16px;padding:24px clamp(16px,4vw,34px)}
+.big{font:400 clamp(40px,8vw,64px)/1 "Uncial Antiqua",serif;color:var(--vertc)}
+.end ul{padding-left:20px}.end li{margin:6px 0}
+.empty{padding:40px 20px;text-align:center;color:var(--mut);border:1.5px dashed var(--line);border-radius:16px}
+/* écrire */
+#wf{display:flex;gap:10px;margin-top:14px}
+#wi{flex:1;font-size:19px;min-height:54px;border:2px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)}
+#wi:focus{border-color:var(--vert);outline:none}
+/* associer */
+.mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mg button{min-height:112px;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:10px;font-size:15px;line-height:1.3;transition:opacity .3s,transform .3s}
+.mg button.kd{font-weight:800;font-size:19px;color:var(--rouge)}
+.mg button.kp,.mg button.kl{font-family:"Uncial Antiqua",serif;font-size:17px;color:var(--vertc)}
+.mg button.kr{font-family:"Uncial Antiqua",serif;font-size:17px;color:var(--roy)}
+.mg button.kn{font-weight:800;font-size:17px}
+.mg button.sel{border:2.5px solid var(--vert);background:var(--vel2)}
+.mg button.bad{border:2.5px solid var(--rouge);background:var(--rougebg)}
+.mg button.gone{opacity:0;transform:scale(.9);pointer-events:none}
+/* frise */
+.fr{display:grid;gap:10px}
+.fr button{display:flex;gap:14px;align-items:center;text-align:left;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;min-height:64px;font-size:17px;line-height:1.3}
+.fr button .n{flex:none;width:38px;height:38px;border-radius:50%;border:2px dashed var(--line);display:grid;place-items:center;font:800 18px Alegreya,serif;color:var(--mut)}
+.fr button.on .n{border:2px solid var(--vert);background:var(--vert);color:#fff}
+.fr button.ok{border-color:var(--ok);background:var(--okbg)}
+.fr button.no{border-color:var(--rouge);background:var(--rougebg)}
+.fr .dd{margin-left:auto;flex:none;font-weight:800;color:var(--rouge);text-align:right}
+.rope{position:relative;margin:4px 0 14px;height:30px}
+.rope::before{content:"";position:absolute;left:0;right:0;top:14px;height:3px;background:repeating-linear-gradient(90deg,var(--or) 0 10px,transparent 10px 16px)}
+.rope span{position:absolute;top:0;font-weight:800;color:var(--mut);font-size:14px;background:var(--vel);padding:0 6px}
+/* qui suis-je */
+.clues{display:grid;gap:8px;width:100%;max-width:620px}
+.clue{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:10px 14px;border-radius:12px;background:var(--vel2);border:1.5px solid var(--line)}
+.clue .num{flex:none;font:400 22px/1 "Uncial Antiqua",serif;color:var(--ord)}
+.clue.hid{opacity:.5;border-style:dashed;background:transparent}
+.pts{font:800 15px Alegreya,serif;color:var(--ord)}
+/* chrono */
+.timer{font:800 clamp(30px,6vw,46px)/1 Alegreya,serif;font-variant-numeric:tabular-nums;color:var(--vertc)}
+.timer.low{color:var(--rouge)}
+.vf{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.vf button{min-height:72px;border-radius:14px;font:800 22px Alegreya,serif;border:2px solid var(--line);background:var(--card)}
+.vf .vv{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+.vf .ff{color:var(--rouge);border-color:color-mix(in srgb,var(--rouge) 50%,var(--line))}
+.combo{font:800 16px Alegreya,serif;color:var(--ord)}
+.flash-ok{animation:fok .35s}.flash-no{animation:fno .35s}
+@keyframes fok{0%{box-shadow:0 0 0 0 var(--ok)}100%{box-shadow:0 0 0 14px transparent}}
+@keyframes fno{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+/* donjon */
+.map{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.floor{position:relative;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 10px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:170px;box-shadow:var(--shadow)}
+.floor .ini{width:62px;height:62px;border-radius:8px;display:grid;place-items:center;background:var(--vert);color:var(--or);font:400 34px/1 "Uncial Antiqua",serif;border:2px solid var(--or);box-shadow:inset 0 0 0 3px var(--vert),inset 0 0 0 4px rgba(201,162,74,.6)}
+.floor .mn{font-weight:800;font-size:15px;line-height:1.2}
+.floor .cm{font-size:13px;color:var(--mut)}
+.floor .ini.l3{font-size:24px}.floor .ini.l4{font-size:20px}
+.floor.won .ini{background:var(--or);color:var(--vert)}
+.floor.won::after{content:"Vaincu";position:absolute;top:8px;right:8px;font-size:11px;font-weight:800;color:var(--ok);text-transform:uppercase;letter-spacing:.06em}
+.floor.boss{grid-column:span 5;flex-direction:row;justify-content:center;gap:18px;min-height:0;padding:16px;background:linear-gradient(135deg,var(--card),var(--vel2))}
+.floor.boss .ini{width:76px;height:76px;font-size:42px;background:#9b2417;color:#f6dc84;box-shadow:inset 0 0 0 3px #9b2417,inset 0 0 0 4px rgba(246,220,132,.6)}
+.floor.boss div{text-align:left}
+.arena{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;background:var(--vert);color:#f6efdd;border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.arena .ini{width:74px;height:74px;border-radius:10px;display:grid;place-items:center;background:#173d31;color:var(--or);font:400 42px/1 "Uncial Antiqua",serif;border:2px solid var(--or)}
+.arena .ini.l3{font-size:30px}.arena .ini.l4{font-size:26px}
+.arena .ini.hit{animation:hit .4s}
+@keyframes hit{0%{transform:none}30%{transform:scale(.85) rotate(-6deg);filter:brightness(2)}100%{transform:none}}
+.hp{height:14px;border-radius:7px;background:rgba(0,0,0,.3);overflow:hidden;margin-top:6px;border:1px solid rgba(201,162,74,.5)}
+.hp i{display:block;height:100%;background:linear-gradient(90deg,#c0392b,#e67e22);transition:width .35s}
+.hearts{display:flex;gap:4px;margin-top:8px;font-size:20px;color:#ff8f80}
+.hearts .lost{opacity:.25}
+.crit{color:var(--or);font-weight:800}
+/* liste */
+.lh{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.lh input{flex:1 1 260px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);font-size:17px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+tr.grp th{background:var(--vel2);font:400 18px "Uncial Antiqua",serif;color:var(--vertc);padding-top:12px}
+td.kk{width:32%;font-weight:800}
+td.kk.d{color:var(--rouge)}td.kk.p,td.kk.l{color:var(--vertc)}td.kk.r{color:var(--roy)}
+td.tt{white-space:nowrap;width:1%}
+td small{display:block;color:var(--mut)}
+@media(max-width:760px){.map{grid-template-columns:repeat(3,minmax(0,1fr))}.floor.boss{grid-column:span 3}.mg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+ body{font-size:16px}
+ .ctl{grid-template-columns:auto 1fr 1fr auto}.ctl .pos{grid-column:1/-1;grid-row:1}
+ .o4{grid-template-columns:minmax(0,1fr)}
+ .mg button{min-height:96px;font-size:14px}
+ .map{grid-template-columns:repeat(2,minmax(0,1fr))}.floor.boss{grid-column:span 2}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;width:auto}.stack tr.grp th{display:block}
+ .hd{padding-top:12px}.seal{width:48px;height:48px}.seal span{font-size:28px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+<svg class="cren" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="cr" width="5" height="14" patternUnits="userSpaceOnUse"><rect width="2.5" height="7" fill="currentColor"/></pattern></defs><rect width="100" height="14" fill="url(#cr)"/></svg>
+<div class="wrap hd">
+ <div class="ttl"><div class="seal"><span>D</span></div><div><h1>Donjons &amp; Dragons</h1><p class="sub">La fabrique de la civilisation médiévale · CM 1 à 9</p></div></div>
+ <div class="prog"><div class="pl"><span><b id="nK">0</b> maîtrisées</span><span>sur <b id="nP">0</b></span></div><div class="bar"><i id="barK"></i><i id="barS" class="b2"></i></div><div class="pl2" id="nS"></div></div>
+</div>
+<nav class="wrap tabs" aria-label="Modes de jeu" id="tabs"></nav>
+</header>
+
+<section class="wrap opts" aria-label="Filtres">
+ <div class="frow" id="cmChips"></div>
+ <div class="frow" id="tyChips"></div>
+ <div class="row2">
+  <div class="seg" id="dir" role="group" aria-label="Sens des questions"><button data-d="m">Mélangé</button><button data-d="k">Trouver le nom</button><button data-d="v">Trouver l'explication</button></div>
+  <label class="chk"><input type="checkbox" id="smart"> Priorité à ce que je connais mal</label>
+ </div>
+</section>
+
+<main class="wrap">
+<section class="view" id="v-cartes">
+ <div class="stage" id="stageC"><div class="card" id="card" tabindex="0" role="button" aria-label="Retourner la carte"><div class="in" id="cin"><div class="face" id="cf"></div><div class="face back" id="cb"></div></div></div></div>
+ <div class="ctl" id="ctlC"><button class="ic" id="prev" aria-label="Carte précédente">←</button><button class="btn b-bad" id="bad">À revoir</button><span class="pos" id="pos"></span><button class="btn b-good" id="good">Je sais</button><button class="ic" id="next" aria-label="Carte suivante">→</button></div>
+ <div class="ctl2"><button class="ghost" id="shuf">Mélanger</button><span class="hint">Touche la carte pour la retourner · « Je sais » la fait monter d'un niveau (5 niveaux)</span></div>
+</section>
+
+<section class="view box" id="v-quiz" hidden>
+ <div id="qbox"><div class="qhead"><span id="qpos"></span><span id="qsc"></span><label>Questions<select id="qlen"><option>10</option><option selected>20</option><option>40</option></select></label></div>
+ <div class="qp" id="qp"></div><div class="o4" id="qo"></div><p class="fb" id="qfb"></p>
+ <div class="foot"><button class="ghost" id="qnew">Nouveau quiz</button><button class="primary" id="qnext" hidden>Suivante</button></div></div>
+ <div class="end" id="qend" hidden></div>
+</section>
+
+<section class="view box" id="v-ecrire" hidden>
+ <div id="wbox"><div class="qhead"><span id="wpos"></span><span id="wsc"></span></div>
+ <div class="qp" id="wp"></div>
+ <form id="wf" autocomplete="off"><input id="wi" aria-label="Ta réponse" placeholder="Ta réponse…" autocapitalize="off" spellcheck="false"><button class="primary" id="wgo">Vérifier</button></form>
+ <p class="fb" id="wfb"></p>
+ <div class="foot"><button class="ghost" id="wskip">Je ne sais pas</button><button class="ghost" id="wok" hidden>Compter juste quand même</button><button class="primary" id="wnext" hidden>Suivante</button></div>
+ <p class="hint">Les accents, majuscules et petites fautes de frappe ne comptent pas. Pour une date, l'année suffit ; un siècle s'écrit « IXe » ou « 9e ».</p></div>
+ <div class="end" id="wend" hidden></div>
+</section>
+
+<section class="view" id="v-associer" hidden>
+ <div class="qhead"><span>Relie chaque nom à son explication.</span><span id="mt">0,0 s</span><span id="mb"></span><button class="ghost" id="mnew">Nouvelle partie</button></div>
+ <div class="mg" id="mg"></div><div class="end" id="mend" hidden style="margin-top:14px"></div>
+</section>
+
+<section class="view box" id="v-frise" hidden>
+ <div class="qhead"><span>Touche les événements du plus ancien au plus récent.</span><span id="fsc"></span></div>
+ <div class="rope" id="rope" hidden></div>
+ <div class="fr" id="fr"></div><p class="fb" id="ffb"></p>
+ <div class="foot"><button class="ghost" id="fundo">Annuler le dernier</button><button class="primary" id="fgo" disabled>Vérifier</button><button class="primary" id="fnext" hidden>Nouvelle frise</button></div>
+</section>
+
+<section class="view box" id="v-qui" hidden>
+ <div id="sbox"><div class="qhead"><span id="spos"></span><span id="ssc"></span></div>
+ <div class="qp"><div class="lab"><span class="tag t-p"><b>Qui suis-je ?</b></span><span class="pts" id="spts"></span></div><div class="clues" id="scl"></div><button class="ghost" id="smore">Indice suivant</button></div>
+ <div class="o4" id="so"></div><p class="fb" id="sfb"></p>
+ <div class="foot"><button class="primary" id="snext" hidden>Suivant</button></div></div>
+ <div class="end" id="send" hidden></div>
+</section>
+
+<section class="view box" id="v-chrono" hidden>
+ <div id="cstart" class="end" style="text-align:center"><div class="big">60 secondes</div><p>Vrai ou faux ? Chaque bonne réponse d'affilée fait monter le multiplicateur. Au clavier : ← faux, → vrai.</p><p id="crec" class="pts"></p><button class="primary" id="cgo">Lancer le chrono</button></div>
+ <div id="cbox" hidden><div class="qhead"><span class="timer" id="ctime">60</span><span class="combo" id="ccombo"></span><span id="cscore" style="font-size:20px;color:var(--ink)"></span></div>
+ <div class="qp" id="cq"></div>
+ <div class="vf"><button class="ff" id="cf0">Faux</button><button class="vv" id="cv1">Vrai</button></div></div>
+ <div class="end" id="cend" hidden></div>
+</section>
+
+<section class="view box" id="v-donjon" hidden>
+ <div id="dmap"><p class="hint" style="margin-top:0">Chaque étage du donjon est un CM. Bats son gardien en répondant juste : une réponse rapide (moins de 6 s) est un coup critique. Trois erreurs et tu tombes. Les filtres ne s'appliquent pas ici.</p><div class="map" id="map"></div></div>
+ <div id="dfight" hidden>
+  <div class="arena"><div class="ini" id="dini"></div><div><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b class="unc" id="dname" style="font-size:20px"></b><span id="dhpn"></span></div><div class="hp"><i id="dhp"></i></div><div class="hearts" id="dhearts"></div></div></div>
+  <div class="qp" id="dq"></div><div class="o4" id="do"></div><p class="fb" id="dfb"></p>
+  <div class="foot"><button class="ghost" id="dflee">Fuir</button><button class="primary" id="dnext" hidden>Continuer</button></div>
+ </div>
+ <div class="end" id="dend" hidden></div>
+</section>
+
+<section class="view" id="v-liste" hidden>
+ <div class="lh"><input type="search" id="ls" placeholder="Chercher un nom, une date, un mot…" aria-label="Chercher"><button class="ghost" id="lreset">Remettre la progression à zéro</button></div>
+ <div style="overflow-x:auto"><table class="stack"><tbody id="lt"></tbody></table></div>
+</section>
+</main>
+
+<script>
+{
+const DATA={"cards":[{"t":"p","cm":1,"k":"Giovanni Andrea Bussi","sub":"humaniste","v":"Media tempestas : une période de troubles, de barbarie culturelle.","id":"c4cc3879"},{"t":"p","cm":1,"k":"Baronius","sub":"XVIIe s.","v":"La chrétienté médiévale n’est pas la chrétienté apostolique.","id":"fe37a279"},{"t":"p","cm":1,"k":"Georg Horn","sub":"université de Leyde","v":"Trois périodes : on invente l’« âge moyen ».","id":"09997443"},{"t":"p","cm":1,"k":"Voltaire, Gibbon","sub":"XVIIIe s.","v":"Le Moyen Âge repoussoir : violence, superstition, obscurantisme.","id":"e0cb23b5"},{"t":"p","cm":1,"k":"Walter Scott, Victor Hugo","sub":"romantiques","v":"La fascination esthétique.","id":"de59a2dc"},{"t":"p","cm":1,"k":"Fustel de Coulanges","sub":"historien","v":"Rupture entre droit romain et droit médiéval ?","id":"07f2b6c8"},{"t":"p","cm":1,"k":"Henri Pirenne","sub":"historien","v":"La question de la rupture commerciale.","id":"664ed090"},{"t":"p","cm":1,"k":"Marc Bloch","sub":"milieu XXe s.","v":"Société, économie, mentalités : une identité collective.","id":"2ae09c2e"},{"t":"p","cm":1,"k":"Braudel, Le Goff","sub":"historiens","v":"Un Moyen Âge long (Le Goff : du IIIe s. à la révolution industrielle).","id":"47d4158d"},{"t":"p","cm":2,"k":"Odoacre","sub":"476","v":"Dépose le dernier empereur d’Occident et prend le titre de roi.","id":"16c3c32f"},{"t":"p","cm":2,"k":"M. Weber","sub":"sociologue","v":"L’Empire essaie de contrôler l’économie, mais ça ne fonctionne pas.","id":"802d0e77"},{"t":"p","cm":2,"k":"Paul Orose","sub":"412","v":"Pas de chute : Dieu a attaqué l’Empire, mais Dieu est bon.","id":"42c421e7"},{"t":"p","cm":2,"k":"Attila","sub":"451","v":"Les Wisigoths aident Rome contre lui.","id":"4b6dc539"},{"t":"p","cm":3,"k":"Cassiodore","sub":"Ostrogoths d’Italie","v":"Les 12 livres des Variae.","id":"30705143"},{"t":"p","cm":3,"k":"Léovigild","sub":"roi wisigoth","v":"Concession d’immunité : comte fiscal, perception d’État.","id":"42373d67"},{"t":"p","cm":3,"k":"Hariulf","sub":"IVe s.","v":"Se dit protector domesticus sans avoir rencontré l’empereur.","id":"e06d2c4d"},{"t":"p","cm":3,"k":"Clovis","sub":"roi franc","v":"Nom germanique latinisé (Chlodoweus).","id":"4b73d449"},{"t":"p","cm":3,"k":"Anastase","sub":"empereur","v":"Missorium à son nom parmi les cadeaux reçus par le roi.","id":"97cbf216"},{"t":"p","cm":3,"k":"Marculf","sub":"formulaire","v":"Ordre du roi à ses agents pour les ravitaillements.","id":"58f76460"},{"t":"p","cm":3,"k":"Euric","sub":"roi wisigoth","v":"Premier texte législatif « barbare » conservé, en latin.","id":"71cec095"},{"t":"p","cm":3,"k":"Alaric","sub":"roi wisigoth","v":"Le Bréviaire d’Alaric, loi romaine la plus célèbre.","id":"9df47e74"},{"t":"l","cm":4,"k":"Trèves, Milan, Constantinople","sub":"capitales tétrarchiques","v":"Capitales déplacées vers la périphérie (IIIe-IVe s.) ; à Trèves, l’aula du palais de Constantin.","id":"537924fe"},{"t":"l","cm":4,"k":"Split (Spalatum)","sub":"palais de Dioclétien","v":"Salle de réception (aula) + temple + mausolée : architecture de prestige.","id":"d72362b4"},{"t":"l","cm":4,"k":"Carthage","sub":"royaume vandale","v":"Capitale d’un royaume romano-barbare.","id":"fa2e4310"},{"t":"l","cm":4,"k":"Toulouse","sub":"royaume wisigoth","v":"Palais des rois wisigoths ; basilique de la Daurade (Ve s.).","id":"29891a21"},{"t":"l","cm":4,"k":"Lyon et Genève","sub":"royaume burgonde","v":"Double capitale ; inscription de Gondebaud pour la muraille de Genève (v. 500).","id":"e8a7eedf"},{"t":"l","cm":4,"k":"Ravenne","sub":"royaume ostrogoth","v":"« Ville capitale » : tombeau de Théodoric le Grand, Saint-Apollinaire-le-Neuf.","id":"7fa82dc2"},{"t":"l","cm":4,"k":"Paris","sub":"Clovis","v":"Capitale éphémère de Clovis (v. 508-511) ; au VIe s., élite, communauté juive, « Syriens ».","id":"9f8b9d70"},{"t":"l","cm":4,"k":"Reccopolis, Tolède","sub":"Wisigoths d’Espagne","v":"Créations ou promotions urbaines ; Tolède capitale (années 570-711).","id":"2768eab0"},{"t":"l","cm":4,"k":"Aix-la-Chapelle, Ingelheim","sub":"Carolingiens","v":"Un palais sans ville-capitale.","id":"d606be55"},{"t":"l","cm":4,"k":"Dijon","sub":"castrum","v":"Décrit par Grégoire de Tours : 4 portes, 33 tours, mais pas le nom de « cité ».","id":"8539bab0"},{"t":"l","cm":4,"k":"Roc de Pampelune","sub":"site de hauteur","v":"Site de hauteur (Ve-VIIe s.).","id":"ee92e6c1"},{"t":"l","cm":4,"k":"Yeavering, Gamla Uppsala","sub":"halls","v":"Halls au centre d’un complexe (ateliers, stockage, tumuli…).","id":"cfebb6f9"},{"t":"l","cm":4,"k":"Los Hitos, Saint-Gall","sub":"monastères","v":"Palais aristocratique devenu monastère ; plan de Saint-Gall (v. 830).","id":"7be268ad"},{"t":"l","cm":4,"k":"Doué-la-Fontaine, Langeais, Mayenne","sub":"châteaux","v":"Aula fortifiée (Xe s.) ; donjon (v. 950) ; tour maçonnée (Xe s.).","id":"0456815c"},{"t":"p","cm":5,"k":"Gontran","sub":"roi mérovingien","v":"Parrain de Clotaire II en 591 : « qu’il réalise ce que son nom signifie ».","id":"96248dae"},{"t":"p","cm":5,"k":"Grégoire de Tours","sub":"historien, VIe s.","v":"Sa famille ; l’histoire de Papula.","id":"14db44c8"},{"t":"p","cm":5,"k":"Isidore de Séville","sub":"VIIe s.","v":"Quatre critères pour choisir une épouse : beauté, naissance, richesse, mœurs.","id":"48bbd209"},{"t":"p","cm":5,"k":"Jonas d’Orléans","sub":"830","v":"Naissance, sagesse, richesse, beauté (par ordre d’importance).","id":"1591fd41"},{"t":"p","cm":5,"k":"Clotaire Ier, Charlemagne","sub":"rois","v":"Exemples de monogamie sérielle.","id":"9e5e1424"},{"t":"p","cm":5,"k":"Grégoire le Grand","sub":"pape (590-604)","v":"Adapte l’interdit de parenté au contexte missionnaire.","id":"82774510"},{"t":"p","cm":5,"k":"Evrard de Frioul","sub":"863-864","v":"Son testament : terres et objets précieux pour son premier-né, Unroch.","id":"ee337b2b"},{"t":"p","cm":5,"k":"Gorm et Thyra","sub":"Danemark, Xe s.","v":"Dynastie de Jelling ; la « petite pierre » (v. 960).","id":"6c9a9534"},{"t":"p","cm":5,"k":"Harald à la Dent-Bleue","sub":"958-987","v":"Se convertit en 965 ; la « grosse pierre » de Jelling.","id":"558192d7"},{"t":"p","cm":5,"k":"Dhuoda","sub":"841-843","v":"« Prie pour tes ancêtres, du moins pour ceux qui t’ont laissé des biens. »","id":"d7f07a36"},{"t":"p","cm":5,"k":"Bède","sub":"Angleterre","v":"Généalogie fictive des rois anglo-saxons, jusqu’à Woden.","id":"b9d28ec3"},{"t":"p","cm":5,"k":"Frédégaire","sub":"v. 660","v":"Les Mérovingiens descendants de Priam et du « Quinotaure ».","id":"70498cfd"},{"t":"p","cm":6,"k":"Jacques Le Goff","sub":"historien","v":"A parlé d’un « très long Moyen Âge », jusqu’aux XVIIe-XVIIIe siècles.","id":"285cff28"},{"t":"p","cm":6,"k":"Jean-Pierre Devroey","sub":"historien de tradition marxiste","v":"A évoqué un système productif nouveau au haut Moyen Âge.","id":"0cfc78a1"},{"t":"p","cm":6,"k":"Bryan Ward-Perkins","sub":"archéologue","v":"Il y a bien une chute de Rome sur le plan économique : baisse du niveau de vie des classes moyennes.","id":"4baacb30"},{"t":"p","cm":6,"k":"Chris Wickham","sub":"historien","v":"Pour la paysannerie, l’entrée dans le Moyen Âge serait une période faste.","id":"284f8395"},{"t":"p","cm":6,"k":"Anthime","sub":"vers 520","v":"Auteur d’un traité culinaire : soufflé de brochet, cochon à l’oxymel.","id":"6f9cdd38"},{"t":"p","cm":6,"k":"Constantin","sub":"IVe siècle","v":"Autorise les tempestaires si cela augmente la production.","id":"0b0423dc"},{"t":"p","cm":6,"k":"Agobard de Lyon","sub":"évêque, IXe siècle","v":"Juge la magie des tempestaires totalement inopérante.","id":"31790a7b"},{"t":"p","cm":6,"k":"Maxime de Turin","sub":"vers 400","v":"Un maître chrétien peut-il recevoir les paiements de paysans païens ?","id":"7d87d338"},{"t":"p","cm":6,"k":"Cassiodore","sub":"vers 550","v":"Les maîtres doivent édifier les rustici ; monastère de Vivarium (VIe s.).","id":"41d18549"},{"t":"p","cm":6,"k":"Grégoire le Grand","sub":"pape (590-604)","v":"Solidarité maîtres/dépendants ; modulation du loyer selon la foi.","id":"3d1f80a5"},{"t":"p","cm":6,"k":"Césaire d’Arles","sub":"502-542","v":"Dîme d’abord volontaire.","id":"baf4a8d0"},{"t":"p","cm":6,"k":"Ian Wood","sub":"historien","v":"« Temple society » : l’Église joue un rôle économique et redistributif fondamental.","id":"1b6136d2"},{"t":"p","cm":6,"k":"Charlemagne","sub":"« économie morale »","v":"Capitulaires de 779, Francfort (794) et Nimègue (806) contre la famine et la spéculation.","id":"fa8503b3"},{"t":"p","cm":6,"k":"Geneviève de Paris","sub":"années 470","v":"Déplacer assez de céréales pour nourrir une ville : un miracle.","id":"4db67937"},{"t":"p","cm":7,"k":"Constantin","sub":"306-337","v":"Tolère la magie secourable ; reconnaît l’église-bâtiment en droit civil.","id":"2d110ad1"},{"t":"p","cm":7,"k":"Gélase Ier","sub":"pape, fin Ve s.","v":"Théorie gélasienne : auctoritas des clercs, potestas des souverains.","id":"4e1577fb"},{"t":"p","cm":7,"k":"Grégoire le Grand","sub":"pape, fin VIe s.","v":"« Une coutume différente ne nuit pas à l’Église » ; lutte contre la simonie.","id":"7bb9a302"},{"t":"p","cm":7,"k":"Saint Benoît","sub":"Italie, VIe s.","v":"Sa règle est imposée par la réforme carolingienne (813-817).","id":"f57f75a5"},{"t":"p","cm":7,"k":"Heiric d’Auxerre","sub":"milieu IXe s.","v":"La prière monastique comme seul contact assuré avec Dieu.","id":"d1c15491"},{"t":"p","cm":7,"k":"Odilon","sub":"abbé de Cluny (994-1048)","v":"Modèle clunisien : les moines guides de la société.","id":"6ba09805"},{"t":"p","cm":7,"k":"Saint Jérôme","sub":"IVe s.","v":"Traduction latine de la Bible : la Vulgate.","id":"16ed9e37"},{"t":"p","cm":7,"k":"Ulfila","sub":"IVe s.","v":"Bible gotique, support de la doctrine homéenne.","id":"273984fa"},{"t":"p","cm":7,"k":"Isidore de Séville","sub":"début VIIe s.","v":"Trois langues sacrées : hébreu, grec, latin.","id":"0f764f8e"},{"t":"p","cm":7,"k":"Charlemagne","sub":"fin VIIIe-IXe s.","v":"Ordines romani ; latin pour l’Écriture, vernaculaire pour la prédication.","id":"be943236"},{"t":"p","cm":7,"k":"Cyrille et Méthode","sub":"IXe s.","v":"Missionnaires grecs en Moravie ; liturgie en slavon.","id":"b9853cbc"},{"t":"p","cm":7,"k":"Jean VIII","sub":"pape","v":"Autorise la liturgie en slavon (880).","id":"0216bdcc"},{"t":"p","cm":7,"k":"Saint Augustin","sub":"IVe-Ve s.","v":"Dieu illocalis : l’église physique n’est qu’une métonymie.","id":"520acd32"},{"t":"p","cm":7,"k":"Michel Lauwers","sub":"historien","v":"Naissance du cimetière ; inecclesiamento.","id":"e84abcd3"},{"t":"p","cm":7,"k":"Dominique Iogna-Prat","sub":"historien","v":"La « maison Dieu » : l’église comme lieu de la prière efficace.","id":"83165fde"},{"t":"p","cm":7,"k":"Pierre Toubert","sub":"historien","v":"Incastellamento (Latium) : le village né autour du château.","id":"daff6c2f"},{"t":"p","cm":8,"k":"Marcianus Capella","sub":"v. 410-420","v":"Les Noces de Philologie et de Mercure : théorise les sept arts libéraux.","id":"5d0cc78a"},{"t":"p","cm":8,"k":"Boèce, Cassiodore","sub":"500-530","v":"« Renaissance ostrogothique » ; Cassiodore moine savant après 540.","id":"7aa5b8bc"},{"t":"p","cm":8,"k":"Isidore de Séville","sub":"610-630","v":"Étymologies : première encyclopédie totale, dominante jusqu’au XIIIe s.","id":"4ff49e69"},{"t":"p","cm":8,"k":"Bède le Vénérable","sub":"700-730","v":"Traités pédagogiques (Northumbrie).","id":"15370af3"},{"t":"p","cm":8,"k":"Agrestius","sub":"Luxeuil, début VIIe s.","v":"Sans doute à l’origine de l’écriture de Luxeuil ; excommunié.","id":"1dc821ed"},{"t":"p","cm":8,"k":"Césaire d’Arles","sub":"évêque (502-542)","v":"A appris l’alphabet à Florianus.","id":"0f08f78c"},{"t":"p","cm":8,"k":"Parthenius","sub":"v. 506-v. 548","v":"Maître laïc des élites franques ; assassiné pour l’impôt.","id":"3cb31495"},{"t":"p","cm":8,"k":"Abbon","sub":"Saint-Germain-des-Prés","v":"Poème sur le siège de Paris (885).","id":"4e6ec707"},{"t":"p","cm":8,"k":"Théodore","sub":"Tarse → Cantorbéry","v":"Transmet une culture grecque et latine (fin VIIe s.).","id":"ed42b793"},{"t":"p","cm":8,"k":"Alcuin","sub":"v. 730-804","v":"Écolâtre d’York, conseiller de Charlemagne, abbé de Saint-Martin de Tours (796).","id":"9f7341e4"},{"t":"p","cm":8,"k":"Charlemagne","sub":"Admonitio generalis (789)","v":"Des écoles pour amener tous les hommes au Salut.","id":"bb4f4a6f"},{"t":"p","cm":8,"k":"Théodulf d’Orléans","sub":"lettré wisigoth","v":"Édition du texte biblique avec l’érudition juive.","id":"71f89f34"},{"t":"p","cm":8,"k":"Raban Maur","sub":"abbé de Fulda","v":"2e génération : compilation, esprit encyclopédique.","id":"5f0c4487"},{"t":"p","cm":8,"k":"Haymon, Heiric, Remi d’Auxerre","sub":"IXe s.","v":"Maîtres de l’école d’Auxerre ; Heiric et le schéma des ordres.","id":"fcf42c9f"},{"t":"p","cm":8,"k":"Nithard","sub":"IXe s.","v":"Histoire des fils de Louis le Pieux : histoire analytique.","id":"ce176be7"},{"t":"p","cm":8,"k":"Gerbert d’Aurillac","sub":"fin Xe s.","v":"Découvre le zéro des Arabes.","id":"0d37c6fb"},{"t":"l","cm":9,"k":"Lezoux","sub":"Auvergne","v":"Grand atelier proto-industriel de sigillée, abandonné à l’Antiquité tardive.","id":"5f7ec0b3"},{"t":"l","cm":9,"k":"Barbegal","sub":"près d’Arles","v":"Grands moulins antiques (IIe-IVe s.), organisation très étatique.","id":"85ca4f82"},{"t":"p","cm":9,"k":"Abélard et Héloïse","sub":"XIIe s.","v":"Le pantalon pour les moniales ? Héloïse refuse.","id":"73ec6e73"},{"t":"p","cm":9,"k":"Ward-Perkins","sub":"historien","v":"Lampe à huile : l’effondrement du niveau de vie des classes moyennes ?","id":"0c31c4cb"},{"t":"p","cm":9,"k":"Théodoric le Grand","sub":"Ostrogoths","v":"Son tombeau : arc, coupole, galerie.","id":"d9a5ffb7"},{"t":"p","cm":9,"k":"Vitruve","sub":"architecte antique","v":"Le traité d’architecture le plus lu (porche de Lorsch).","id":"87af18ff"},{"t":"p","cm":9,"k":"Eginhard","sub":"v. 820","v":"Reliquaire de la Croix en arc de triomphe.","id":"a141c0ca"},{"t":"p","cm":9,"k":"Charles le Chauve","sub":"IXe s.","v":"« Escrain de Charlemagne » pour Saint-Denis ; représenté en roi biblique.","id":"b692a4ae"},{"t":"p","cm":9,"k":"Théodulf","sub":"début IXe s.","v":"Oratoire de Germigny (mosaïque) ; Bible de Théodulf.","id":"8374dcb3"},{"t":"p","cm":9,"k":"Grégoire le Grand","sub":"v. 600","v":"Voir le divin « comme l’amoureux désire voir sa bien-aimée ».","id":"e6b35240"},{"t":"p","cm":9,"k":"Raban Maur","sub":"IXe s.","v":"Louanges à la Sainte Croix.","id":"bef5c6e5"},{"t":"p","cm":9,"k":"Otton III","sub":"v. 1000","v":"Évangéliaire d’Otton III : l’empereur chrétien et la Sclavinia.","id":"1233ee62"},{"t":"d","cm":1,"k":"XVe-XVIe s.","v":"Bussi : media tempestas ; construction des institutions monarchiques","y":1450,"yx":false,"id":"87fb207a"},{"t":"d","cm":1,"k":"XVIIe s.","v":"Érudition : Baronius ; latinité médiévale ; Georg Horn","y":1650,"yx":false,"id":"f1444449"},{"t":"d","cm":1,"k":"476","v":"Chute de l’Empire romain : début de l’« âge moyen »","y":476,"yx":true,"id":"52d3a47a"},{"t":"d","cm":1,"k":"1453","v":"Chute de Constantinople : fin de l’« âge moyen »","y":1453,"yx":true,"id":"6711a5bb"},{"t":"d","cm":1,"k":"XVIIIe s.","v":"Les Lumières : un repoussoir ; germes des nations","y":1750,"yx":false,"id":"5c6e8449"},{"t":"d","cm":1,"k":"XIXe s.","v":"Négatif / positif / fascination esthétique","y":1850,"yx":false,"id":"700848f5"},{"t":"d","cm":1,"k":"fin XIXe s.","v":"Culture de masse : le médiévalisme","y":1885,"yx":false,"id":"a513677c"},{"t":"d","cm":1,"k":"mi-XXe s.","v":"Marc Bloch","y":1950,"yx":false,"id":"b5d936ed"},{"t":"d","cm":1,"k":"années 2020","v":"Réconciliation (partielle) médiévistes / médiévalistes","y":2025,"yx":true,"id":"b4925b15"},{"t":"d","cm":2,"k":"IIIe-IVe s.","v":"Modèle tétrarchique, réforme fiscale, mercenaires barbares","y":250,"yx":false,"id":"2fb8cc05"},{"t":"d","cm":2,"k":"395","v":"Partition définitive de l’Empire (Occident / Orient)","y":395,"yx":true,"id":"19cf0676"},{"t":"d","cm":2,"k":"410","v":"Les impôts baissent en Occident","y":410,"yx":true,"id":"b64c50a3"},{"t":"d","cm":2,"k":"410-450","v":"Abandon de la Britannia","y":410,"yx":true,"id":"2f74420f"},{"t":"d","cm":2,"k":"412","v":"Paul Orose","y":412,"yx":true,"id":"eeaf04d0"},{"t":"d","cm":2,"k":"418","v":"Dynastie wisigothique stable ; concession de provinces aux barbares","y":418,"yx":true,"id":"0657ffff"},{"t":"d","cm":2,"k":"430","v":"L’armée impériale réduite à une province","y":430,"yx":true,"id":"e023a58c"},{"t":"d","cm":2,"k":"451","v":"Les Wisigoths aident Rome contre Attila","y":451,"yx":true,"id":"f2ecb859"},{"t":"d","cm":2,"k":"455","v":"Plus de dynastie","y":455,"yx":true,"id":"dc2a645a"},{"t":"d","cm":2,"k":"470","v":"Les Wisigoths prennent la province","y":470,"yx":true,"id":"abafa476"},{"t":"d","cm":2,"k":"476","v":"Déposition du dernier empereur (Odoacre) ; Rome < 200 000 habitants","y":476,"yx":true,"id":"602c0bfe"},{"t":"d","cm":2,"k":"500","v":"Londres : 0 habitant","y":500,"yx":true,"id":"6a107cf6"},{"t":"d","cm":2,"k":"1453","v":"Fin de l’Empire en Orient","y":1453,"yx":true,"id":"96530f7b"},{"t":"d","cm":3,"k":"IVe-Ve s.","v":"Les barbares prennent le pouvoir dans les anciennes provinces","y":350,"yx":false,"id":"be3dc4d8"},{"t":"d","cm":3,"k":"IVe s.","v":"Hariulf, protector domesticus","y":350,"yx":false,"id":"30f7cfc0"},{"t":"d","cm":3,"k":"v. 450-470","v":"Administration wisigothique","y":450,"yx":true,"id":"ad07ddeb"},{"t":"d","cm":3,"k":"480","v":"Avant : aucun texte législatif « barbare »","y":480,"yx":true,"id":"7caa2a10"},{"t":"d","cm":3,"k":"v. 480","v":"Administration burgonde","y":480,"yx":true,"id":"08f93e91"},{"t":"d","cm":3,"k":"493","v":"Administration ostrogothique","y":493,"yx":true,"id":"748a8f2d"},{"t":"d","cm":3,"k":"années 530","v":"Administration franque","y":535,"yx":true,"id":"5cba4d91"},{"t":"d","cm":3,"k":"v. 590","v":"Costume royal (diadème) en Espagne wisigothique","y":590,"yx":true,"id":"37cb4257"},{"t":"d","cm":3,"k":"IVe-VIIe s.","v":"Pacte de la loi salique","y":350,"yx":false,"id":"149909d5"},{"t":"d","cm":3,"k":"VIIe s.","v":"Administration anglo-saxonne","y":650,"yx":false,"id":"777e1d24"},{"t":"d","cm":4,"k":"IIIe s.","v":"Rome désertée par les empereurs","y":250,"yx":false,"id":"3a20a6ba"},{"t":"d","cm":4,"k":"fin IIIe - déb. IVe s.","v":"Résidences tétrarchiques (Trèves, Milan, Constantinople)","y":285,"yx":false,"id":"163bc6dd"},{"t":"d","cm":4,"k":"v. 400","v":"Notitia dignitatum","y":400,"yx":true,"id":"2175c4cc"},{"t":"d","cm":4,"k":"v. 460","v":"Burgus de Pontius Paulinus (Sidoine Apollinaire)","y":460,"yx":true,"id":"80841aef"},{"t":"d","cm":4,"k":"v. 500","v":"Inscription de Gondebaud (muraille de Genève)","y":500,"yx":true,"id":"00e223cc"},{"t":"d","cm":4,"k":"v. 500","v":"Mosaïque de Saint-Apollinaire-le-Neuf (Ravenne)","y":500,"yx":true,"id":"8cd2264c"},{"t":"d","cm":4,"k":"v. 508-511","v":"Paris, capitale éphémère de Clovis","y":508,"yx":true,"id":"f54acabf"},{"t":"d","cm":4,"k":"511","v":"Partage : 4 « capitales » pour 4 fils","y":511,"yx":true,"id":"63c3d206"},{"t":"d","cm":4,"k":"2e moitié VIe s.","v":"Reccopolis","y":575,"yx":false,"id":"7c54a592"},{"t":"d","cm":4,"k":"v. 570","v":"Castellum de l’évêque de Trèves (Venance Fortunat)","y":570,"yx":true,"id":"d1e99f44"},{"t":"d","cm":4,"k":"570-711","v":"Tolède, capitale wisigothique","y":570,"yx":true,"id":"e72d03a4"},{"t":"d","cm":4,"k":"633","v":"Destruction du site de Yeavering","y":633,"yx":true,"id":"0da4e851"},{"t":"d","cm":4,"k":"fin VIIe s.","v":"Gamla Uppsala","y":685,"yx":false,"id":"378607a7"},{"t":"d","cm":4,"k":"v. 800","v":"Aix-la-Chapelle","y":800,"yx":true,"id":"43891c9d"},{"t":"d","cm":4,"k":"v. 830","v":"Plan de Saint-Gall","y":830,"yx":true,"id":"c3d1fe9d"},{"t":"d","cm":4,"k":"Xe s.","v":"Aula de Doué-la-Fontaine fortifiée et surélevée","y":950,"yx":false,"id":"953f29d1"},{"t":"d","cm":4,"k":"v. 950","v":"Donjon de Langeais","y":950,"yx":true,"id":"36ffd392"},{"t":"d","cm":4,"k":"950 / 1020","v":"Multiplication des châteaux « adultérins »","y":950,"yx":true,"id":"9b4b2c0f"},{"t":"d","cm":5,"k":"212","v":"Prolifération des noms impériaux","y":212,"yx":true,"id":"966d01de"},{"t":"d","cm":5,"k":"Ve et VIIe s.","v":"Mobilité sociale forte","y":450,"yx":false,"id":"12c8e02a"},{"t":"d","cm":5,"k":"591","v":"Gontran, parrain de Clotaire II","y":591,"yx":true,"id":"c9312c49"},{"t":"d","cm":5,"k":"590-604","v":"Pontificat de Grégoire le Grand","y":590,"yx":true,"id":"80999b53"},{"t":"d","cm":5,"k":"VIe s.","v":"Déclin de l’adoption","y":550,"yx":false,"id":"2b876036"},{"t":"d","cm":5,"k":"VIIe s.","v":"Disparition des noms latins (nord de la Gaule) ; divorce interdit chez les Wisigoths","y":650,"yx":false,"id":"03ea0c93"},{"t":"d","cm":5,"k":"v. 660","v":"Chronique de Frédégaire","y":660,"yx":true,"id":"a117c604"},{"t":"d","cm":5,"k":"VIIIe s.","v":"Généralisation de l’interdit de parenté (4 à 5 premiers degrés)","y":750,"yx":false,"id":"c4b4a8a8"},{"t":"d","cm":5,"k":"830","v":"Jonas d’Orléans, De institutione laicali","y":830,"yx":true,"id":"2a737eb2"},{"t":"d","cm":5,"k":"841-843","v":"Manuel de Dhuoda","y":841,"yx":true,"id":"6eee02c4"},{"t":"d","cm":5,"k":"mi-IXe s.","v":"Divorce interdit à Rome et chez les Francs","y":850,"yx":false,"id":"15eaa042"},{"t":"d","cm":5,"k":"863-864","v":"Testament d’Evrard de Frioul","y":863,"yx":true,"id":"f831b9df"},{"t":"d","cm":5,"k":"IXe s.","v":"Les demi-libres : statut majoritaire des paysans","y":850,"yx":false,"id":"68a2fe2f"},{"t":"d","cm":5,"k":"958-987","v":"Harald à la Dent-Bleue","y":958,"yx":true,"id":"cb9a3e07"},{"t":"d","cm":5,"k":"v. 960","v":"« Petite pierre » de Jelling","y":960,"yx":true,"id":"465eb5d4"},{"t":"d","cm":5,"k":"965","v":"Conversion d’Harald","y":965,"yx":true,"id":"64fc90c3"},{"t":"d","cm":5,"k":"v. 1045","v":"Inscription de Stora Lundby","y":1045,"yx":true,"id":"f0deb0a2"},{"t":"d","cm":5,"k":"mi-XIe s.","v":"Nicolaïsme défini comme hérésie de clercs","y":1050,"yx":false,"id":"8a22a0c4"},{"t":"d","cm":5,"k":"XIe s.","v":"« Topolignées », souvent liées à un château","y":1050,"yx":false,"id":"bd6cb269"},{"t":"d","cm":6,"k":"250 av. - 300 apr.","v":"Optimum climatique romain","y":-250,"yx":true,"id":"2134a563"},{"t":"d","cm":6,"k":"165-172","v":"« Peste » antonine (≈ 10 % de la population de l’Empire)","y":165,"yx":true,"id":"4acc0385"},{"t":"d","cm":6,"k":"250","v":"« Peste » de saint Cyprien","y":250,"yx":true,"id":"4733f096"},{"t":"d","cm":6,"k":"IIIe/IVe-VIIe s.","v":"Climat plus humide et plus froid en Occident","y":250,"yx":false,"id":"95be3d76"},{"t":"d","cm":6,"k":"Ve s.","v":"Début des grandes sécheresses en Orient","y":450,"yx":false,"id":"41f23e82"},{"t":"d","cm":6,"k":"années 470","v":"Miracle de Geneviève de Paris","y":475,"yx":true,"id":"38935e69"},{"t":"d","cm":6,"k":"535-536","v":"Épisode climatique extrême (années sans soleil)","y":535,"yx":true,"id":"23b8e32f"},{"t":"d","cm":6,"k":"v. 520","v":"Traité culinaire d’Anthime","y":520,"yx":true,"id":"5a785601"},{"t":"d","cm":6,"k":"541","v":"Apparition de la peste de Justinien en Méditerranée","y":541,"yx":true,"id":"44b36274"},{"t":"d","cm":6,"k":"767","v":"Fin de la peste endémique en Méditerranée","y":767,"yx":true,"id":"0488423e"},{"t":"d","cm":6,"k":"mi-VIIe s.","v":"Le parchemin s’impose : chartes de donation","y":650,"yx":false,"id":"4f4672f4"},{"t":"d","cm":6,"k":"fin VIIe-VIIIe s.","v":"Mini-optimum climatique carolingien","y":685,"yx":false,"id":"5e7c24e2"},{"t":"d","cm":6,"k":"592-594","v":"Lettres de Grégoire le Grand sur les rustici et les loyers","y":592,"yx":true,"id":"75aa0585"},{"t":"d","cm":6,"k":"779-806","v":"Mauvaises récoltes, disettes, famines","y":779,"yx":true,"id":"fd42cc89"},{"t":"d","cm":6,"k":"v. 789","v":"Évangéliaire de Godescalc","y":789,"yx":true,"id":"bb5f4e56"},{"t":"d","cm":6,"k":"794","v":"Capitulaire de Francfort (prix maximum)","y":794,"yx":true,"id":"38241f83"},{"t":"d","cm":6,"k":"v. 800","v":"Peut-être 1/3 des terres sous contrôle de l’Église","y":800,"yx":true,"id":"0c89ef3d"},{"t":"d","cm":6,"k":"806","v":"Capitulaire de Nimègue (turpe lucrum)","y":806,"yx":true,"id":"8e4030d1"},{"t":"d","cm":6,"k":"IXe s.","v":"Collier d’épaule, fers à cheval, assolement triennal","y":850,"yx":false,"id":"37419819"},{"t":"d","cm":6,"k":"918","v":"Diplôme de Charles le Simple pour Saint-Germain-des-Prés","y":918,"yx":true,"id":"c054988b"},{"t":"d","cm":6,"k":"mi-IXe - mi-Xe s.","v":"Dégradation climatique","y":850,"yx":false,"id":"0b64ee31"},{"t":"d","cm":6,"k":"fin Xe - XIIIe s.","v":"Optimum climatique médiéval","y":985,"yx":false,"id":"45186f4e"},{"t":"d","cm":7,"k":"IIIe s. av. J.-C.","v":"Multiplication des cultes à mystères à Rome","y":-250,"yx":false,"id":"de18a723"},{"t":"d","cm":7,"k":"IVe s.","v":"Fin du financement des cultes païens ; Vulgate ; Bible d’Ulfila","y":350,"yx":false,"id":"b539ac91"},{"t":"d","cm":7,"k":"392","v":"Interdiction (théorique) des cultes domestiques","y":392,"yx":true,"id":"2456bce9"},{"t":"d","cm":7,"k":"451","v":"Concile de Chalcédoine : les monastères obéissent à l’évêque","y":451,"yx":true,"id":"d4c93cd1"},{"t":"d","cm":7,"k":"474","v":"Rogations introduites par Mamert de Vienne","y":474,"yx":true,"id":"df9b7a3d"},{"t":"d","cm":7,"k":"fin Ve s.","v":"Théorie gélasienne","y":485,"yx":false,"id":"4bbbc974"},{"t":"d","cm":7,"k":"Ve-VIe s.","v":"Disparition des diaconesses","y":450,"yx":false,"id":"3b619bf5"},{"t":"d","cm":7,"k":"VIe s.","v":"Premiers monastères féminins ; saint Benoît ; plaque de Grésin","y":550,"yx":false,"id":"740e030d"},{"t":"d","cm":7,"k":"v. 570","v":"Épitaphe d’Eusébie (Venance Fortunat)","y":570,"yx":true,"id":"90382508"},{"t":"d","cm":7,"k":"fin VIe s.","v":"Synode d’Auxerre","y":585,"yx":false,"id":"62efaaa6"},{"t":"d","cm":7,"k":"début VIIe s.","v":"Étymologies d’Isidore de Séville","y":615,"yx":false,"id":"408dceab"},{"t":"d","cm":7,"k":"début VIIIe s.","v":"Fin des débats sur le calcul de Pâques","y":715,"yx":false,"id":"b4b80b36"},{"t":"d","cm":7,"k":"VIIIe s.","v":"Formules baptismales traduites (in nomine Patriae et Filiae)","y":750,"yx":false,"id":"08988a96"},{"t":"d","cm":7,"k":"813-817","v":"Conciles réformateurs : règle bénédictine imposée","y":813,"yx":true,"id":"edd6b86a"},{"t":"d","cm":7,"k":"v. 844","v":"Sacramentaire de Drogon","y":844,"yx":true,"id":"9c1b066e"},{"t":"d","cm":7,"k":"862/863","v":"Rastislav fait appel à Byzance","y":862,"yx":true,"id":"ba07246e"},{"t":"d","cm":7,"k":"880","v":"Jean VIII autorise la liturgie en slavon","y":880,"yx":true,"id":"d256bb31"},{"t":"d","cm":7,"k":"fin IXe s.","v":"Cantilène de sainte Eulalie et Ludwigslied","y":885,"yx":false,"id":"af51baaf"},{"t":"d","cm":7,"k":"994-1048","v":"Odilon, abbé de Cluny","y":994,"yx":true,"id":"ed1ad959"},{"t":"d","cm":7,"k":"1049","v":"Tournée de Léon IX","y":1049,"yx":true,"id":"34f189e6"},{"t":"d","cm":7,"k":"XIVe s.","v":"Apparition des horloges en Occident","y":1350,"yx":false,"id":"9f5ca9a0"},{"t":"d","cm":8,"k":"v. 410-420","v":"Marcianus Capella : les sept arts libéraux","y":410,"yx":true,"id":"9961b549"},{"t":"d","cm":8,"k":"v. 500","v":"Fermeture des dernières écoles romaines","y":500,"yx":true,"id":"610e3406"},{"t":"d","cm":8,"k":"500-530","v":"« Renaissance ostrogothique »","y":500,"yx":true,"id":"6b84d2d7"},{"t":"d","cm":8,"k":"après 540","v":"Cassiodore moine savant (Vivarium)","y":540,"yx":true,"id":"d09d785e"},{"t":"d","cm":8,"k":"v. 540","v":"Grégoire de Tours apprend l’alphabet","y":540,"yx":true,"id":"bfe19d88"},{"t":"d","cm":8,"k":"v. 550","v":"Lettre de Florianus à Nizier de Trèves","y":550,"yx":true,"id":"e5c7184a"},{"t":"d","cm":8,"k":"v. 560-600","v":"Cathach of St. Columba","y":560,"yx":true,"id":"b5c68dce"},{"t":"d","cm":8,"k":"v. 600","v":"Grégoire le Grand commente le Cantique des cantiques","y":600,"yx":true,"id":"72f607fb"},{"t":"d","cm":8,"k":"610-630","v":"Étymologies d’Isidore de Séville","y":610,"yx":true,"id":"f60a4479"},{"t":"d","cm":8,"k":"mi-VIIe s.","v":"Disparition du papyrus en Occident","y":650,"yx":false,"id":"2d5cb1a3"},{"t":"d","cm":8,"k":"700-730","v":"Traités de Bède le Vénérable","y":700,"yx":true,"id":"da1f5980"},{"t":"d","cm":8,"k":"751","v":"Changement de dynastie","y":751,"yx":true,"id":"0b864855"},{"t":"d","cm":8,"k":"v. 780","v":"Début de la « Renaissance carolingienne »","y":780,"yx":true,"id":"7556769a"},{"t":"d","cm":8,"k":"781","v":"Alcuin rencontre Charlemagne à Rome","y":781,"yx":true,"id":"2ba3dd67"},{"t":"d","cm":8,"k":"789","v":"Admonitio generalis","y":789,"yx":true,"id":"f269cc30"},{"t":"d","cm":8,"k":"796","v":"Alcuin abbé de Saint-Martin de Tours","y":796,"yx":true,"id":"f8683dcf"},{"t":"d","cm":8,"k":"v. 800","v":"Bible d’Alcuin","y":800,"yx":true,"id":"3c8001d4"},{"t":"d","cm":8,"k":"800-840","v":"Raids vikings en Irlande","y":800,"yx":true,"id":"a3868714"},{"t":"d","cm":8,"k":"mi-IXe s.","v":"Catalogue de la bibliothèque de Lorsch","y":850,"yx":false,"id":"d8fb5707"},{"t":"d","cm":8,"k":"v. 845","v":"Première Bible de Charles le Chauve","y":845,"yx":true,"id":"be839339"},{"t":"d","cm":8,"k":"885","v":"Siège de Paris (poème d’Abbon)","y":885,"yx":true,"id":"7c1700a6"},{"t":"d","cm":8,"k":"fin Xe s.","v":"Gerbert d’Aurillac et le zéro","y":985,"yx":false,"id":"524a5251"},{"t":"d","cm":8,"k":"milieu XIXe s.","v":"Invention de l’expression « Renaissance carolingienne »","y":1850,"yx":false,"id":"48f55639"},{"t":"d","cm":9,"k":"IIe-IVe s.","v":"Moulins de Barbegal (Provence)","y":150,"yx":false,"id":"34fb903f"},{"t":"d","cm":9,"k":"IIIe s.","v":"120 formes de poterie ; four à sigillée de Lezoux","y":250,"yx":false,"id":"16b4602f"},{"t":"d","cm":9,"k":"IVe s.","v":"Arrêt de la production d’amphores en Gaule (tonneau)","y":350,"yx":false,"id":"61a0f554"},{"t":"d","cm":9,"k":"IVe-Ve s.","v":"Affaiblissement des circuits commerciaux romains","y":350,"yx":false,"id":"229fb8a2"},{"t":"d","cm":9,"k":"388","v":"Missorium de Théodose Ier","y":388,"yx":true,"id":"2e1be132"},{"t":"d","cm":9,"k":"410-450","v":"La Britannia quitte l’Empire : plus de tour de potier","y":410,"yx":true,"id":"8c257031"},{"t":"d","cm":9,"k":"Ve s.","v":"Quasi-disparition de la lampe à huile ; une vingtaine de formes de poterie","y":450,"yx":false,"id":"f7ba141a"},{"t":"d","cm":9,"k":"fin Ve s.","v":"Disparition des fabricae","y":485,"yx":false,"id":"d9a9bad9"},{"t":"d","cm":9,"k":"VIe s.","v":"Moulins de plus en plus fréquents ; lames damassées ; soie à Constantinople","y":550,"yx":false,"id":"099e3fb0"},{"t":"d","cm":9,"k":"début VIe s.","v":"Italie ostrogothique : tombeau de Théodoric","y":515,"yx":false,"id":"ecc522fe"},{"t":"d","cm":9,"k":"v. 600","v":"Grégoire le Grand légitime les images","y":600,"yx":true,"id":"5c9c3a94"},{"t":"d","cm":9,"k":"VIIe s.","v":"Moulins généralisés en Gaule ; baptistère de Poitiers ; cheminée de Goudelancourt","y":650,"yx":false,"id":"8399eb41"},{"t":"d","cm":9,"k":"VIIIe s.","v":"Une seule forme de poterie : le pot","y":750,"yx":false,"id":"10c8005e"},{"t":"d","cm":9,"k":"794","v":"Concile de Francfort : les images autorisées","y":794,"yx":true,"id":"4350be3c"},{"t":"d","cm":9,"k":"v. 795","v":"Psautier de Dagulf","y":795,"yx":true,"id":"f664a146"},{"t":"d","cm":9,"k":"v. 820","v":"Reliquaire d’Eginhard","y":820,"yx":true,"id":"1b48332d"},{"t":"d","cm":9,"k":"IXe s.","v":"Rotations triennales ; ateliers d’armes monastiques ; notations musicales","y":850,"yx":false,"id":"1fa85a2a"},{"t":"d","cm":9,"k":"v. 830","v":"Évangéliaire d’Ebbon de Reims","y":830,"yx":true,"id":"61739ecd"},{"t":"d","cm":9,"k":"v. 920","v":"Collier d’épaule en Occident","y":920,"yx":true,"id":"bbc9183a"},{"t":"d","cm":9,"k":"Xe-XIe s.","v":"Roues verticales ; voûtement des églises","y":950,"yx":false,"id":"8d638b7f"},{"t":"d","cm":9,"k":"v. 984","v":"Croix « de Lothaire »","y":984,"yx":true,"id":"906d1452"},{"t":"d","cm":9,"k":"998-1001","v":"Évangéliaire d’Otton III","y":998,"yx":true,"id":"d2c447e8"},{"t":"n","cm":1,"k":"âge moyen","v":"Chez Georg Horn (université de Leyde, XVIIe s.), la période entre l'histoire antique et l'histoire moderne : de la chute de Rome (476) à la chute de Constantinople (1453).","id":"9bac9bb8"},{"t":"n","cm":1,"k":"media tempestas","v":"Expression de l'humaniste Giovanni Andrea Bussi : un « temps du milieu » vu comme une période de troubles et de barbarie culturelle.","id":"2dca1700"},{"t":"n","cm":1,"k":"moyenâgeux","v":"La conception populaire du Moyen Âge, opposée au « médiéval », plus fondée sur les sources.","id":"72deecbf"},{"t":"n","cm":1,"k":"médiéval","v":"La conception du Moyen Âge fondée sur les sources, opposée à la vision populaire « moyenâgeuse ».","id":"6a4e2dae"},{"t":"n","cm":1,"k":"médiévalisme","v":"Le regard porté sur le Moyen Âge sans repère chronologique (culture de masse : Dracula, néogothique, fantasy, fêtes médiévales…).","id":"7b22e57d"},{"t":"n","cm":1,"k":"médiévistes / médiévalistes","v":"Les historiens du Moyen Âge / ceux qui étudient l'image du Moyen Âge : une réconciliation partielle depuis les années 2020.","id":"19848d27"},{"t":"n","cm":2,"k":"foedus","v":"Traité d'alliance par lequel Rome installe des barbares sur son territoire ; il peut cacher une conquête (Vandales en Afrique) ou précéder une prise progressive (Wisigoths).","id":"7c4465b4"},{"t":"n","cm":2,"k":"monde post-romain","v":"La lecture actuelle de la chute : le système politique disparaît, mais beaucoup de traits de la civilisation romaine se maintiennent, avec des situations régionales variables.","id":"f104a0a1"},{"t":"n","cm":3,"k":"protector","v":"Membre de la garde impériale ; des rois barbares prennent ce titre sans avoir jamais rencontré l'empereur (Hariulf, protector domesticus).","id":"78bc2555"},{"t":"n","cm":3,"k":"regalia","v":"Les insignes du pouvoir royal ; chez les rois post-romains ils sont composites, mi-romains, mi-germaniques (tombe de Sutton Hoo).","id":"21d36023"},{"t":"n","cm":3,"k":"palais","v":"Le centre administratif du royaume : plus une institution qu'un lieu physique (palatium), avec quelques officiers supérieurs autour du roi.","id":"23fb2fad"},{"t":"n","cm":3,"k":"comte","v":"Fonctionnaire nommé par le roi à la tête d'une cité, payé sur les revenus de biens du fisc et sur un pourcentage des amendes et des taxes.","id":"3e645dd6"},{"t":"n","cm":3,"k":"cité","v":"L'unité de base de l'administration dans les royaumes post-romains, tenue par un comte (et un évêque nommé par le roi).","id":"97c76b53"},{"t":"n","cm":3,"k":"marches","v":"Zones tampons qui protègent le cœur du royaume franc.","id":"f24bacf4"},{"t":"n","cm":3,"k":"duchés périphériques","v":"Territoires tenus par un rapport d'homme à homme avec des dirigeants locaux, reconnus par le roi avec le titre de duc (Thuringe, Alémanie, Bavière).","id":"fff4c40a"},{"t":"n","cm":3,"k":"zone de cleptocratie","v":"Espace soumis au pillage ou aux tributs par le royaume franc : Saxe, monde slave occidental, Italie du Nord, Catalogne.","id":"6c014b13"},{"t":"n","cm":3,"k":"Bréviaire d'Alaric","v":"La plus célèbre des lois « romaines » promulguées par un roi barbare (Alaric II, roi wisigoth).","id":"8842228b"},{"t":"n","cm":3,"k":"séniorat agnatique","v":"Règle de succession essayée par les Vandales : le plus âgé de la famille royale devient roi.","id":"4fecf068"},{"t":"n","cm":4,"k":"aula","v":"La grande salle de réception d'un palais (aula du palais de Constantin à Trèves, palais de Dioclétien à Split).","id":"41a998ea"},{"t":"n","cm":4,"k":"ville sainte","v":"Ville qui concentre des reliques soutenant la mystique royale.","id":"78c91204"},{"t":"n","cm":4,"k":"cité de l'évêque","v":"La ville des VIe-Xe siècles : population très réduite, activités rurales dans les murs, une cathédrale et des sanctuaires.","id":"02c267b4"},{"t":"n","cm":4,"k":"terres noires","v":"Le signe de la reconversion partielle de l'espace urbain dans la ville du haut Moyen Âge.","id":"2459f792"},{"t":"n","cm":4,"k":"castrum","v":"Place fortifiée ; Grégoire de Tours décrit celui de Dijon (4 portes, 33 tours) sans comprendre pourquoi on ne l'appelle pas « cité ».","id":"2d89fa89"},{"t":"n","cm":4,"k":"burgus","v":"Une villa fortifiée de l'Antiquité tardive (le burgus de Pontius Paulinus, décrit par Sidoine Apollinaire).","id":"2c3a5e46"},{"t":"n","cm":4,"k":"hall","v":"Grande salle de bois au centre d'un complexe aristocratique du Nord (Yeavering, Gamla Uppsala), entourée d'ateliers, de stockage, de tumuli.","id":"c79b805e"},{"t":"n","cm":4,"k":"seigneurie","v":"La domination (dominatio) locale dont le château à tour seigneuriale devient la manifestation principale.","id":"c296956a"},{"t":"n","cm":4,"k":"château","v":"Né de la concentration au niveau local de quatre fonctions : puissance publique, gestion domaniale, contrôle ecclésial et pouvoir militaire.","id":"dffa7f6b"},{"t":"n","cm":5,"k":"famille élargie","v":"La famille biologique + la famille par alliance, souvent engagée dans des projets communs.","id":"c1302531"},{"t":"n","cm":5,"k":"parentèle","v":"L'ensemble des individus qui se reconnaissent comme membres d'un même groupe familial.","id":"d514ba88"},{"t":"n","cm":5,"k":"familia","v":"L'ensemble de la famille élargie, des vassaux et des dépendants agricoles travaillant pour le groupe.","id":"9623037b"},{"t":"n","cm":5,"k":"famille spirituelle","v":"Créée au baptême par le parrainage, aussi forte que la famille biologique (parrain et marraine sont tenus par les interdits de parenté).","id":"dfca706a"},{"t":"n","cm":5,"k":"tria nomina","v":"Le système romain des trois noms (praenomen, nomen, cognomen), qui disparaît dans l'Antiquité tardive.","id":"2bdbfe52"},{"t":"n","cm":5,"k":"praenomen","v":"Le prénom romain : il se fige et disparaît au cours de l'Antiquité tardive.","id":"bc0ec8fa"},{"t":"n","cm":5,"k":"nomen","v":"Le nom romain qui indique la gens ; il perd son sens avec la prolifération des noms impériaux (après 212).","id":"4624a8ad"},{"t":"n","cm":5,"k":"cognomen","v":"Le surnom romain, devenu habituel dès le Principat.","id":"8b3853ba"},{"t":"n","cm":5,"k":"agnomen","v":"Un surnom secondaire, non systématique.","id":"2f2aa029"},{"t":"n","cm":5,"k":"noms bithématiques","v":"Noms germaniques formés de deux « thèmes » : Arn (aigle) + Old (sage) = Arnoald ; Child (combat) + Ric (puissant) = Childéric.","id":"0f68db6b"},{"t":"n","cm":5,"k":"noms monothématiques","v":"Noms germaniques formés d'un seul « thème » : Bruno = cuirasse ; Karl = homme ; Odo = riche.","id":"4fd4e4dd"},{"t":"n","cm":5,"k":"monogamie sérielle","v":"Plusieurs épouses successives (Clotaire Ier, Charlemagne) : une adaptation à un contexte sociopolitique changeant.","id":"b7c5c98c"},{"t":"n","cm":5,"k":"nicolaïsme","v":"Le mariage des clercs, défini comme hérésie au milieu du XIe siècle.","id":"211bc7a2"},{"t":"n","cm":5,"k":"Sippe","v":"La parentèle aristocratique large, selon l'historiographie ancienne (Karl Schmid, Georges Duby).","id":"02e9a7a7"},{"t":"n","cm":5,"k":"Geschlecht","v":"Un assemblage familial vertical, ne mettant en avant que les agnats ; on croyait à un passage de la Sippe au Geschlecht vers l'an mil.","id":"1bd4d3e5"},{"t":"n","cm":5,"k":"cognatique","v":"Parenté horizontale, parfois indifférenciée (branches féminines et masculines) : importance du lien oncle maternel / neveu.","id":"9387c9d7"},{"t":"n","cm":5,"k":"agnatique","v":"Parenté verticale : patrilinéarité des biens principaux.","id":"1082a056"},{"t":"n","cm":5,"k":"topolignées","v":"Groupes familiaux stabilisés géographiquement à partir du XIe siècle, souvent liés à un château (A. Guerreau-Jalabert).","id":"069ebb90"},{"t":"n","cm":6,"k":"sociétés de la pénurie","v":"Des sociétés inquiètes du risque de manquer, surtout au printemps, quand le grain de l'année passée est fini et le nouveau pas encore récolté.","id":"88d4a78c"},{"t":"n","cm":6,"k":"optimum climatique romain","v":"De 250 av. J.-C. à 300 apr. J.-C. : un climat favorable, de la fin de la République jusqu'au IIIe siècle.","id":"af7088b0"},{"t":"n","cm":6,"k":"mini-optimum carolingien","v":"Fin VIIe-VIIIe siècle : un climat un peu plus chaud et sec, mais des calamités ponctuelles dévastatrices autour de 800.","id":"62a5df94"},{"t":"n","cm":6,"k":"optimum climatique médiéval","v":"Fin Xe-XIIIe siècle : une température idéale pour les céréales, qui accompagne la grande croissance du Moyen Âge.","id":"62dac7d9"},{"t":"n","cm":6,"k":"peste de Justinien","v":"Une vraie peste (Yersinia pestis), apparue en Méditerranée en 541 et diffusée par la bonne connexion de l'empire byzantin.","id":"42ee815e"},{"t":"n","cm":6,"k":"tonlieux","v":"Les taxes sur la circulation des marchandises, notamment sur les fleuves.","id":"41bee0e3"},{"t":"n","cm":6,"k":"polyculture vivrière","v":"Produire un peu de tout chez soi plutôt que se spécialiser : plus résistant aux crises climatiques et aux épidémies.","id":"edc2205a"},{"t":"n","cm":6,"k":"épizooties","v":"Les maladies du bétail, auxquelles le Moyen Âge est plus sensible en misant sur l'élevage.","id":"c59ca819"},{"t":"n","cm":6,"k":"tempestaires","v":"Sorciers spécialisés dans l'éloignement des tempêtes et de la grêle (souvent vers le champ du voisin).","id":"12204c73"},{"t":"n","cm":6,"k":"conversion par le haut","v":"La christianisation des campagnes des propriétaires vers leurs dépendants, encouragée par la modulation du loyer.","id":"420abc0e"},{"t":"n","cm":6,"k":"dîme","v":"L'impôt ecclésiastique, payé surtout par les paysans.","id":"792739a1"},{"t":"n","cm":6,"k":"temple society","v":"Expression de Ian Wood (discutée) : une société pensée comme une immense église, où l'Église a un rôle économique et redistributif fondamental.","id":"1b3a4475"},{"t":"n","cm":6,"k":"économie morale","v":"Sous Charlemagne (779-806) : nourrir les pauvres, faire jeûner le clergé, lutter contre la spéculation lors des famines.","id":"d86d139c"},{"t":"n","cm":6,"k":"delphinophagie","v":"Manger des dauphins et cétacés échoués : refusé dans l'Antiquité, pratiqué au Moyen Âge (Noirmoutier, Bordeaux, Groix).","id":"91476354"},{"t":"n","cm":7,"k":"do ut des","v":"« Je donne pour que tu donnes » : la prière comme contrat, où le sacrifice doit obliger le divin à agir.","id":"0e94b987"},{"t":"n","cm":7,"k":"praxis","v":"La prière romaine comme somme de pratiques : sacrifices, paroles, gestes, respect des lieux et des formules.","id":"a820b482"},{"t":"n","cm":7,"k":"pax deorum","v":"La « paix des dieux » qu'assure la religion civique romaine.","id":"30a4aae1"},{"t":"n","cm":7,"k":"cultes à mystères","v":"Cultes centrés sur le destin de l'âme, où un secret est transmis à une communauté choisie (dès le IIIe s. av. J.-C.).","id":"f5c94e05"},{"t":"n","cm":7,"k":"eucharistie","v":"Le rituel du pain et du vin, corps et sang du Christ, qui commémore le seul sacrifice désormais utile : celui du Christ.","id":"ec7d65b1"},{"t":"n","cm":7,"k":"sacrements","v":"Les rites qui définissent les liens avec le sacré ; dès le Ve siècle, le clergé insiste sur son monopole pour les administrer.","id":"24f3490a"},{"t":"n","cm":7,"k":"liturgie","v":"L'organisation de la prière collective, contrôlée par le clergé à travers des ordines de célébration.","id":"7018233c"},{"t":"n","cm":7,"k":"diaconesses","v":"Femmes ordonnées qui assistent les femmes au baptême ; elles disparaissent au VIe siècle.","id":"cc928244"},{"t":"n","cm":7,"k":"théorie gélasienne","v":"Du pape Gélase Ier (fin Ve s.) : l'auctoritas spirituelle aux clercs, la potestas aux souverains.","id":"17146047"},{"t":"n","cm":7,"k":"auctoritas","v":"Dans la théorie gélasienne, l'autorité spirituelle, qui appartient aux clercs.","id":"760bd4b7"},{"t":"n","cm":7,"k":"potestas","v":"Dans la théorie gélasienne, la capacité d'appliquer l'autorité et de mettre en ordre la société, qui appartient aux souverains.","id":"d54a13b0"},{"t":"n","cm":7,"k":"sacramentaire","v":"Le livre liturgique qui contient la liste et les formules des sacrements.","id":"6d4a31d6"},{"t":"n","cm":7,"k":"antiphonaire","v":"Le livre liturgique du chant.","id":"e0351852"},{"t":"n","cm":7,"k":"évangéliaire","v":"Le livre liturgique de la lecture (ou lectionnaire, pour de petits passages).","id":"5dc81a07"},{"t":"n","cm":7,"k":"schisme donatiste","v":"Pour certains chrétiens d'Afrique, un évêque mal ordonné ne peut pas assurer la médiation sacramentelle ; idée jugée hérétique.","id":"fc38b8ea"},{"t":"n","cm":7,"k":"simonie","v":"L'achat ou la vente de l'ordination (combattue par Grégoire le Grand).","id":"b727cb8e"},{"t":"n","cm":7,"k":"Vulgate","v":"La traduction latine de la Bible par saint Jérôme (IVe siècle).","id":"ab519973"},{"t":"n","cm":7,"k":"lingua romana rustica","v":"La langue romane parlée, dans laquelle on traduit tôt les formules liturgiques.","id":"456e1b7d"},{"t":"n","cm":7,"k":"rogations","v":"Prières pour les champs et le beau temps, les 37e-39e jours après Pâques, introduites par Mamert de Vienne en 474.","id":"f0c09121"},{"t":"n","cm":7,"k":"inhumation ad sanctos","v":"Se faire enterrer près des reliques des saints, dans une église, pour obtenir le paradis.","id":"29e261c0"},{"t":"n","cm":7,"k":"inecclesiamento","v":"Selon Michel Lauwers, le regroupement de l'habitat médiéval autour du cimetière et de l'église.","id":"463a9116"},{"t":"n","cm":7,"k":"incastellamento","v":"Selon Pierre Toubert (Latium), la naissance du village autour du château.","id":"01ee3822"},{"t":"n","cm":7,"k":"semis d'églises","v":"La chrétienté du XIe siècle, pensée comme un réseau d'églises fondées par des évêques et des aristocrates, de plus en plus sous la papauté.","id":"e230b451"},{"t":"n","cm":8,"k":"otium","v":"Le loisir studieux des élites romaines ; les auteurs chrétiens le jugent inutile pour le Salut (d'où « oisiveté »).","id":"17393254"},{"t":"n","cm":8,"k":"negotium","v":"Le travail, tout ce qui n'est pas de l'otium.","id":"895e0d44"},{"t":"n","cm":8,"k":"sept arts libéraux","v":"Les savoirs fondamentaux rassemblés dans des manuels au Ve siècle, théorisés par Martianus Capella : trivium + quadrivium.","id":"79cd9ea3"},{"t":"n","cm":8,"k":"trivium","v":"Les trois arts littéraires : grammaire, rhétorique, dialectique.","id":"bcbfe8a4"},{"t":"n","cm":8,"k":"quadrivium","v":"Les quatre disciplines scientifiques : arithmétique, géométrie, astronomie, musique.","id":"b58307e1"},{"t":"n","cm":8,"k":"comput","v":"Le calcul des dates du calendrier (notamment Pâques), cœur de l'arithmétique médiévale.","id":"e6038d0e"},{"t":"n","cm":8,"k":"palimpseste","v":"Un parchemin gratté puis réécrit, pour économiser une peau coûteuse.","id":"572433df"},{"t":"n","cm":8,"k":"vélin","v":"Parchemin de veau mort-né, réservé aux manuscrits de prestige.","id":"5afb1fe5"},{"t":"n","cm":8,"k":"rouleau des morts","v":"Rouleau qui circule de monastère en monastère à la mort d'un grand personnage : chacun y ajoute une prière.","id":"4422b704"},{"t":"n","cm":8,"k":"codex","v":"Le livre relié en cahiers, dominant dès le IIIe siècle, qui remplace le volumen (rouleau).","id":"4fb33037"},{"t":"n","cm":8,"k":"codicologie","v":"L'étude du livre manuscrit comme objet, une partie de la paléographie.","id":"1a5f7972"},{"t":"n","cm":8,"k":"ductus","v":"L'action de la main qui trace l'écriture, guidée par le support, l'habitude d'écrire et la recherche de lisibilité.","id":"3434885c"},{"t":"n","cm":8,"k":"onciales","v":"Les écritures livresques des Ve-VIIe siècles, en majuscules arrondies : lisibles mais longues à tracer.","id":"8f42259b"},{"t":"n","cm":8,"k":"minuscule caroline","v":"L'écriture née à la fin du VIIIe siècle de nombreuses expériences, contemporaine du règne de Charlemagne.","id":"c5bc38d0"},{"t":"n","cm":8,"k":"nutriti","v":"Les jeunes accueillis et éduqués à la cour royale.","id":"3e1062c0"},{"t":"n","cm":8,"k":"scolasticus","v":"L'écolâtre : le moine ou clerc qui dirige l'école d'un monastère ou d'une cathédrale.","id":"f156e4b0"},{"t":"n","cm":8,"k":"notes tironiennes","v":"La sténographie antique, du nom de Tiron, secrétaire de Cicéron.","id":"367d34d5"},{"t":"n","cm":8,"k":"scriptorium","v":"Le lieu de copie des manuscrits, anciens comme nouveaux.","id":"9965ffdc"},{"t":"n","cm":8,"k":"hagiographie","v":"L'écriture des vies de saints.","id":"79fa0521"},{"t":"n","cm":8,"k":"exégèse","v":"Le commentaire de la Bible (Grégoire le Grand lit le Cantique des cantiques comme une allégorie du Christ et de l'Église).","id":"4b6281e4"},{"t":"n","cm":8,"k":"nains sur les épaules de géants","v":"L'image d'un savoir médiéval qui part des Anciens et ajoute sa pierre à chaque génération.","id":"367f8a59"},{"t":"n","cm":8,"k":"légendiers","v":"Grands recueils de vies de saints.","id":"ab7832cc"},{"t":"n","cm":8,"k":"martyrologes","v":"Calendriers donnant les noms des saints selon la date de l'année.","id":"39826d62"},{"t":"n","cm":8,"k":"gesta","v":"Notices sur les évêques ou abbés du passé, à l'imitation du Liber pontificalis : l'ancêtre de la prosopographie.","id":"70f88902"},{"t":"n","cm":9,"k":"sigillée","v":"La « jolie » céramique romaine, importée de loin (Afrique du Nord, Lezoux, Argonne).","id":"d3f7dd2b"},{"t":"n","cm":9,"k":"ateliers proto-industriels","v":"Sites manufacturiers géants de l'Antiquité (à Lezoux, des milliers de plats cuits en même temps).","id":"4632a772"},{"t":"n","cm":9,"k":"rotation triennale","v":"Trois ensembles de champs : blé d'hiver, blé de printemps ou orge, jachère ; environ 33 % de production en plus.","id":"7c8d7613"},{"t":"n","cm":9,"k":"bief","v":"Le petit canal de dérivation qui alimente le moulin médiéval, plus léger et moins cher que les moulins antiques.","id":"39b869f8"},{"t":"n","cm":9,"k":"gynécées","v":"Petits ateliers de tissage, littéralement le lieu des femmes (mais des hommes y produisent aussi).","id":"3a734280"},{"t":"n","cm":9,"k":"cabanes excavées","v":"Petites structures semi-enterrées, vite construites, dont l'humidité constante sert au métier à tisser.","id":"0294a1f5"},{"t":"n","cm":9,"k":"fabricae","v":"Les manufactures impériales d'armement et d'outillage, qui disparaissent vers la fin du Ve siècle.","id":"6657e141"},{"t":"n","cm":9,"k":"lames damassées","v":"Lames perfectionnées au VIe siècle : un cœur souple de couches de fer pur et de fer carboné, un tranchant en acier très dur.","id":"abffdd72"},{"t":"n","cm":9,"k":"pot biconique","v":"Deux cônes posés l'un sur l'autre : au VIIIe siècle, presque le seul type de gobelet conservé.","id":"971498ba"},{"t":"n","cm":9,"k":"amphore","v":"« Le plastique de l'Antiquité » : bon marché mais peu pratique, remplacée en Occident par le tonneau.","id":"07f9de8c"},{"t":"n","cm":9,"k":"collier d'épaule","v":"Collier de cuir et de bois autour du poitrail, apparu vers 920 en Occident (CM 9 ; « à partir du IXe siècle » en CM 6) : il permet d'atteler le cheval.","id":"9658e14f"},{"t":"n","cm":9,"k":"culture du remploi","v":"Réutiliser des éléments antiques, souvent avec une intention idéologique.","id":"0f3e1670"},{"t":"n","cm":9,"k":"petit appareil","v":"Des pierres de grand appareil romain sciées en deux (baptistère de Poitiers).","id":"e392b2dd"},{"t":"n","cm":9,"k":"voûtement","v":"Couvrir la nef de pierre contre l'incendie ; il se généralise aux Xe-XIe s. et mène à l'art roman puis gothique.","id":"2abc5815"},{"t":"n","cm":9,"k":"fond pourpre","v":"Dans l'enluminure, il désigne la puissance impériale de Dieu (Évangéliaire de Godescalc, Bible de Théodulf).","id":"179ee8ed"},{"t":"r","cm":3,"k":"Francs","v":"Clovis (481-511)","q":"souverain","id":"d8906f2b"},{"t":"r","cm":3,"k":"Francs","v":"Clotaire Ier","q":"souverain","id":"331f3003"},{"t":"r","cm":3,"k":"Francs","v":"Gontran","q":"souverain","id":"d91e33e0"},{"t":"r","cm":3,"k":"Francs","v":"Pépin le Bref (751)","q":"souverain","id":"ccf26b5e"},{"t":"r","cm":3,"k":"Francs","v":"Charlemagne (768-814)","q":"souverain","id":"e758c250"},{"t":"r","cm":3,"k":"Francs","v":"Louis le Pieux (814-840)","q":"souverain","id":"8c3a1194"},{"t":"r","cm":3,"k":"Francs","v":"Charles le Chauve (843-877)","q":"souverain","id":"acdec27c"},{"t":"r","cm":3,"k":"Francs","v":"Tournai","q":"capitale","id":"c2ef6b93"},{"t":"r","cm":3,"k":"Francs","v":"Paris (v. 508-511)","q":"capitale","id":"03e90d67"},{"t":"r","cm":3,"k":"Francs","v":"Aix-la-Chapelle (v. 800)","q":"capitale","id":"26c6b620"},{"t":"r","cm":3,"k":"Francs","v":"Partage de 511 ; guerre civile des fils de Louis le Pieux ; traité de Verdun (843)","q":"devenir","id":"61247b6a"},{"t":"r","cm":3,"k":"Francs","v":"Gaule du Nord, puis presque toute la Gaule (après 507) et la Germanie ; Empire en 800","q":"ou","id":"1dd23029"},{"t":"r","cm":3,"k":"Francs","v":"481 → 751 (Mérovingiens) ; 751 → 987 (Carolingiens)","q":"dates","id":"76fceb81"},{"t":"r","cm":3,"k":"Wisigoths","v":"Euric (466-484)","q":"souverain","id":"9d575eb8"},{"t":"r","cm":3,"k":"Wisigoths","v":"Alaric II (484-507)","q":"souverain","id":"4e43b4a3"},{"t":"r","cm":3,"k":"Wisigoths","v":"Léovigild (568-586)","q":"souverain","id":"35ee85a0"},{"t":"r","cm":3,"k":"Wisigoths","v":"Reccared (586-601)","q":"souverain","id":"33f756a4"},{"t":"r","cm":3,"k":"Wisigoths","v":"Toulouse (418-507)","q":"capitale","id":"5fcf535c"},{"t":"r","cm":3,"k":"Wisigoths","v":"Tolède (années 570-711)","q":"capitale","id":"15654087"},{"t":"r","cm":3,"k":"Wisigoths","v":"Reccopolis","q":"capitale","id":"630e65d2"},{"t":"r","cm":3,"k":"Wisigoths","v":"Chassés de Gaule par Clovis à Vouillé (507) ; fin : conquête arabe (711)","q":"devenir","id":"708f4fcd"},{"t":"r","cm":3,"k":"Wisigoths","v":"Aquitaine (comme fédérés), puis Hispania","q":"ou","id":"120ab12e"},{"t":"r","cm":3,"k":"Wisigoths","v":"418 → 711","q":"dates","id":"23403526"},{"t":"r","cm":4,"k":"Burgondes","v":"Gondebaud (v. 480-516)","q":"souverain","id":"b0d4ab08"},{"t":"r","cm":4,"k":"Burgondes","v":"Sigismond (516-523)","q":"souverain","id":"245a8e27"},{"t":"r","cm":4,"k":"Burgondes","v":"Lyon","q":"capitale","id":"2422251c"},{"t":"r","cm":4,"k":"Burgondes","v":"Genève","q":"capitale","id":"ff444635"},{"t":"r","cm":4,"k":"Burgondes","v":"Annexés par les Francs (534)","q":"devenir","id":"60a9470d"},{"t":"r","cm":4,"k":"Burgondes","v":"Vallées de la Saône et du Rhône, Jura, Alpes","q":"ou","id":"5dc98c64"},{"t":"r","cm":4,"k":"Burgondes","v":"443 (installés en Sapaudia) → 534","q":"dates","id":"9931fab3"},{"t":"r","cm":4,"k":"Ostrogoths","v":"Théodoric le Grand (493-526)","q":"souverain","id":"662b0883"},{"t":"r","cm":4,"k":"Ostrogoths","v":"Ravenne","q":"capitale","id":"dc1cdd24"},{"t":"r","cm":4,"k":"Ostrogoths","v":"Reconquête byzantine de Justinien (535-553)","q":"devenir","id":"d2af1b97"},{"t":"r","cm":4,"k":"Ostrogoths","v":"Italie, Dalmatie ; Provence (après 508)","q":"ou","id":"ec92e135"},{"t":"r","cm":4,"k":"Ostrogoths","v":"493 → 553","q":"dates","id":"e20666db"},{"t":"r","cm":2,"k":"Vandales","v":"Genséric (428-477)","q":"souverain","id":"d9eccf39"},{"t":"r","cm":2,"k":"Vandales","v":"Gélimer (530-534)","q":"souverain","id":"d735e96a"},{"t":"r","cm":2,"k":"Vandales","v":"Carthage","q":"capitale","id":"41e6efda"},{"t":"r","cm":2,"k":"Vandales","v":"Reconquête byzantine (533-534)","q":"devenir","id":"7a78ccb5"},{"t":"r","cm":2,"k":"Vandales","v":"Afrique du Nord, Sardaigne, Corse, Baléares","q":"ou","id":"78c0a26b"},{"t":"r","cm":2,"k":"Vandales","v":"429 (passage en Afrique) ; Carthage prise en 439 → 534","q":"dates","id":"440aef55"},{"t":"r","cm":3,"k":"Suèves","v":"Braga","q":"capitale","id":"d08ca127"},{"t":"r","cm":3,"k":"Suèves","v":"Annexés par les Wisigoths de Léovigild (585)","q":"devenir","id":"d854fbc3"},{"t":"r","cm":3,"k":"Suèves","v":"Galice (nord-ouest de l'Hispania)","q":"ou","id":"736fe340"},{"t":"r","cm":3,"k":"Suèves","v":"411 → 585","q":"dates","id":"9eba14a1"},{"t":"r","cm":3,"k":"Lombards","v":"Alboïn (entrée en Italie, 568)","q":"souverain","id":"30988c5e"},{"t":"r","cm":3,"k":"Lombards","v":"Pavie","q":"capitale","id":"46d8f30d"},{"t":"r","cm":3,"k":"Lombards","v":"Conquis par Charlemagne (774)","q":"devenir","id":"e2e28fa3"},{"t":"r","cm":3,"k":"Lombards","v":"Pannonie, puis Italie","q":"ou","id":"eafb9b51"},{"t":"r","cm":3,"k":"Lombards","v":"en Italie : 568 → 774","q":"dates","id":"c857753c"},{"t":"r","cm":4,"k":"Anglo-Saxons","v":"Offa de Mercie (757-796)","q":"souverain","id":"2438a056"},{"t":"r","cm":4,"k":"Anglo-Saxons","v":"Alfred le Grand (Wessex, 871-899)","q":"souverain","id":"4399a255"},{"t":"r","cm":4,"k":"Anglo-Saxons","v":"Un royaume d'Angleterre unifié au Xe siècle","q":"devenir","id":"89050481"},{"t":"r","cm":4,"k":"Anglo-Saxons","v":"Est et sud de la Bretagne insulaire","q":"ou","id":"1f8c71db"},{"t":"r","cm":4,"k":"Anglo-Saxons","v":"Ve-VIe s. → Xe s.","q":"dates","id":"b91530be"},{"t":"r","cm":3,"k":"Bretons","v":"Repoussés vers l'ouest par les Anglo-Saxons ; des chefferies sans État","q":"devenir","id":"6ce77d9d"},{"t":"r","cm":3,"k":"Bretons","v":"Ouest de la Bretagne insulaire (pays de Galles, Cornouailles), Armorique","q":"ou","id":"60ce8513"},{"t":"r","cm":5,"k":"Danois","v":"Gorm († 958)","q":"souverain","id":"f20b86f6"},{"t":"r","cm":5,"k":"Danois","v":"Harald à la Dent-Bleue (958-987)","q":"souverain","id":"9c7ce257"},{"t":"r","cm":5,"k":"Danois","v":"Jelling","q":"capitale","id":"47384f29"},{"t":"r","cm":5,"k":"Danois","v":"Conversion de Harald (965)","q":"devenir","id":"a49993f9"},{"t":"r","cm":5,"k":"Danois","v":"Jutland, îles danoises, Scanie","q":"ou","id":"9d3ccbe9"},{"t":"r","cm":5,"k":"Danois","v":"Royaume unifié au Xe siècle","q":"dates","id":"89261378"},{"t":"r","cm":2,"k":"Empire romain d'Orient","v":"Anastase (491-518)","q":"souverain","id":"294dc2a2"},{"t":"r","cm":2,"k":"Empire romain d'Orient","v":"Justinien (527-565)","q":"souverain","id":"3fb9c736"},{"t":"r","cm":2,"k":"Empire romain d'Orient","v":"Constantinople","q":"capitale","id":"bf9ee128"},{"t":"r","cm":2,"k":"Empire romain d'Orient","v":"Reprend l'Afrique aux Vandales (534) et l'Italie aux Ostrogoths (553)","q":"devenir","id":"e6a31dc7"},{"t":"r","cm":2,"k":"Empire romain d'Orient","v":"Balkans, Asie Mineure, Égypte, Libye orientale","q":"ou","id":"602ff183"},{"t":"r","cm":2,"k":"Empire romain d'Orient","v":"jusqu'en 1453","q":"dates","id":"b23f0b68"},{"t":"r","cm":3,"k":"Peuples de Germanie","v":"Intégrés au monde franc : Alamans vaincus par Clovis (v. 496-506), Thuringe (531), Saxe conquise par Charlemagne (772-804)","q":"devenir","id":"d39bf9c8"},{"t":"r","cm":3,"k":"Peuples de Germanie","v":"Rive droite du Rhin, Germanie, côtes de la mer du Nord","q":"ou","id":"888c64ed"},{"t":"r","cm":4,"k":"Ostrogoths","v":"Cassiodore, ministre de Théodoric","q":"souverain","id":"4b46c02e"}],"roy":[{"r":"Francs","cm":3,"sub":"Mérovingiens, puis Carolingiens","ou":"Gaule du Nord, puis presque toute la Gaule (après 507) et la Germanie ; Empire en 800","dates":"481 → 751 (Mérovingiens) ; 751 → 987 (Carolingiens)","cap":["Tournai","Paris (v. 508-511)","Aix-la-Chapelle (v. 800)"],"rois":["Clovis (481-511)","Clotaire Ier","Gontran","Pépin le Bref (751)","Charlemagne (768-814)","Louis le Pieux (814-840)","Charles le Chauve (843-877)"],"fin":"Partage de 511 ; guerre civile des fils de Louis le Pieux ; traité de Verdun (843)"},{"r":"Wisigoths","cm":3,"sub":"","ou":"Aquitaine (comme fédérés), puis Hispania","dates":"418 → 711","cap":["Toulouse (418-507)","Tolède (années 570-711)","Reccopolis"],"rois":["Euric (466-484)","Alaric II (484-507)","Léovigild (568-586)","Reccared (586-601)"],"fin":"Chassés de Gaule par Clovis à Vouillé (507) ; fin : conquête arabe (711)"},{"r":"Burgondes","cm":4,"sub":"","ou":"Vallées de la Saône et du Rhône, Jura, Alpes","dates":"443 (installés en Sapaudia) → 534","cap":["Lyon","Genève"],"rois":["Gondebaud (v. 480-516)","Sigismond (516-523)"],"fin":"Annexés par les Francs (534)"},{"r":"Ostrogoths","cm":4,"sub":"","ou":"Italie, Dalmatie ; Provence (après 508)","dates":"493 → 553","cap":["Ravenne"],"rois":["Théodoric le Grand (493-526)"],"fin":"Reconquête byzantine de Justinien (535-553)"},{"r":"Vandales","cm":2,"sub":"","ou":"Afrique du Nord, Sardaigne, Corse, Baléares","dates":"429 (passage en Afrique) ; Carthage prise en 439 → 534","cap":["Carthage"],"rois":["Genséric (428-477)","Gélimer (530-534)"],"fin":"Reconquête byzantine (533-534)"},{"r":"Suèves","cm":3,"sub":"","ou":"Galice (nord-ouest de l'Hispania)","dates":"411 → 585","cap":["Braga"],"rois":[],"fin":"Annexés par les Wisigoths de Léovigild (585)"},{"r":"Lombards","cm":3,"sub":"","ou":"Pannonie, puis Italie","dates":"en Italie : 568 → 774","cap":["Pavie"],"rois":["Alboïn (entrée en Italie, 568)"],"fin":"Conquis par Charlemagne (774)"},{"r":"Anglo-Saxons","cm":4,"sub":"Kent, Northumbrie, Mercie, Wessex","ou":"Est et sud de la Bretagne insulaire","dates":"Ve-VIe s. → Xe s.","cap":[],"rois":["Offa de Mercie (757-796)","Alfred le Grand (Wessex, 871-899)"],"fin":"Un royaume d'Angleterre unifié au Xe siècle"},{"r":"Bretons","cm":3,"sub":"","ou":"Ouest de la Bretagne insulaire (pays de Galles, Cornouailles), Armorique","dates":"—","cap":[],"rois":[],"fin":"Repoussés vers l'ouest par les Anglo-Saxons ; des chefferies sans État"},{"r":"Danois","cm":5,"sub":"","ou":"Jutland, îles danoises, Scanie","dates":"Royaume unifié au Xe siècle","cap":["Jelling"],"rois":["Gorm († 958)","Harald à la Dent-Bleue (958-987)"],"fin":"Conversion de Harald (965)"},{"r":"Empire romain d'Orient","cm":2,"sub":"","ou":"Balkans, Asie Mineure, Égypte, Libye orientale","dates":"jusqu'en 1453","cap":["Constantinople"],"rois":["Anastase (491-518)","Justinien (527-565)"],"fin":"Reprend l'Afrique aux Vandales (534) et l'Italie aux Ostrogoths (553)"},{"r":"Peuples de Germanie","cm":3,"sub":"Alamans, Thuringiens, Saxons, Frisons","ou":"Rive droite du Rhin, Germanie, côtes de la mer du Nord","dates":"—","cap":[],"rois":[],"fin":"Intégrés au monde franc : Alamans vaincus par Clovis (v. 496-506), Thuringe (531), Saxe conquise par Charlemagne (772-804)"}],"cmt":{"1":"Introduction générale","2":"La chute de Rome","3":"De l'Empire aux royaumes","4":"Les lieux de pouvoir","5":"Famille et parenté","6":"Nourrir les hommes","7":"La prière","8":"Le savoir intellectuel","9":"Arts et techniques"}};
+const CMT=DATA.cmt;
+const CARDS=DATA.cards;
+const TYN={p:"Personnage",l:"Lieu",d:"Date",n:"Notion",r:"Royaume"};
+const TYF={pl:"Personnages et lieux",d:"Dates",n:"Notions",r:"Royaumes"};
+const tyGroup=t=>t==="p"||t==="l"?"pl":t;
+const Q1={p:"Qui est-ce ?",l:"Quel lieu ?",d:"Quelle date ?",n:"Quelle notion ?",
+ r_souverain:"À quel royaume appartient ce souverain ?",r_capitale:"Capitale de quel royaume ?",r_devenir:"Quel royaume a connu ce destin ?",r_ou:"Quel royaume s'étend ici ?",r_dates:"Quel royaume, à ces dates ?"};
+const Q2={p:"Qu'en retient-on ?",l:"Qu'en retient-on ?",d:"Que se passe-t-il ?",n:"Quelle définition ?",
+ r_souverain:"Un souverain de ce royaume ?",r_capitale:"Une capitale de ce royaume ?",r_devenir:"Que devient ce royaume ?",r_ou:"Où s'étend ce royaume ?",r_dates:"Quelles dates pour ce royaume ?"};
+const qk=c=>c.t==="r"?"r_"+c.q:c.t;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const norm=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[’']/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+
+/* ---------- état ---------- */
+const KEY="dd-revisions-v1";
+let S={view:"cartes",cms:[],tys:[],dir:"m",smart:true,qlen:"20",shuf:true};let LV={};let REC={};
+try{const o=JSON.parse(localStorage.getItem(KEY)||"{}");if(o.s)S=Object.assign(S,o.s);if(o.lv)LV=o.lv;if(o.rec)REC=o.rec}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({s:S,lv:LV,rec:REC}))}catch(e){}};
+const lv=c=>LV[c.id]||0;
+function bump(c,ok){LV[c.id]=ok?Math.min(5,lv(c)+1):1;save();stats()}
+const base=()=>CARDS.filter(c=>(!S.cms.length||S.cms.includes(c.cm))&&(!S.tys.length||S.tys.includes(tyGroup(c.t))));
+const W8=[6,6,4,2,1,.4];
+function draw(pool,n){ // tirage pondéré sans remise
+  if(!S.smart)return shuffle(pool).slice(0,n);
+  const a=pool.map(c=>({c,w:Math.pow(Math.random(),1/W8[lv(c)])}));a.sort((x,y)=>y.w-x.w);return a.slice(0,n).map(x=>x.c);
+}
+function stats(){const b=base();const k=b.filter(c=>lv(c)>=3).length;const s=b.filter(c=>lv(c)>0&&lv(c)<3).length;
+ $("nK").textContent=k;$("nP").textContent=b.length;$("barK").style.width=(b.length?k/b.length*100:0)+"%";$("barS").style.width=(b.length?s/b.length*100:0)+"%";
+ $("nS").textContent=s?s+" en cours d'apprentissage":"Maîtrisée = niveau 3 sur 5 ou plus"}
+
+/* ---------- rendu ---------- */
+const tag=c=>`<span class="tag t-${c.t}"><b>${TYN[c.t]}</b> CM ${c.cm}</span>`;
+const lvl=c=>`<span class="lvl" title="Niveau ${lv(c)} sur 5">${[1,2,3,4,5].map(i=>`<i class="${i<=lv(c)?"on":""}"></i>`).join("")}</span>`;
+const kH=c=>c.t==="n"?`<div><p class="k n">${esc(c.k)}</p></div>`:`<p class="k ${c.t}">${esc(c.k)}</p>`;
+const vH=c=>`<p class="v">${esc(c.v)}</p>`+(c.sub&&c.sub!==c.v?`<div class="sb">${esc(c.sub)}</div>`:"");
+function prompt(c,dir){ // dir "k": on montre v, on cherche k ; "v": on montre k, on cherche v
+  return dir==="k"?vH(c)+`<div class="qq">${Q1[qk(c)]}</div>`:kH(c)+`<div class="qq">${Q2[qk(c)]}</div>`;
+}
+const full=c=>kH(c)+vH(c);
+const useDir=()=>S.dir==="m"?(Math.random()<.6?"k":"v"):S.dir;
+function emptyMsg(){return `<div class="empty">Aucune fiche dans cette sélection. Change les filtres en haut.</div>`}
+
+/* ---------- distracteurs ---------- */
+function sameFam(a,b){return a.t===b.t&&(a.t!=="r"||a.q===b.q)||(tyGroup(a.t)==="pl"&&tyGroup(b.t)==="pl"&&a.t===b.t)}
+function options(c,dir,n=3){
+  const key=dir==="k"?"k":"v";const seen=new Set([norm(c[key])]);
+  let cand=CARDS.filter(x=>x!==c&&sameFam(x,c)&&x.k!==c.k);
+  if(c.t==="d")cand.sort((a,b)=>Math.abs((a.y??0)-(c.y??0))-Math.abs((b.y??0)-(c.y??0))+(Math.random()-.5)*30);
+  else cand=shuffle(cand).sort((a,b)=>(b.cm===c.cm)-(a.cm===c.cm)+(Math.random()-.5)*1.2);
+  const out=[];for(const x of cand){const kk=norm(x[key]);if(seen.has(kk))continue;seen.add(kk);out.push(x);if(out.length>=(c.t==="d"?8:n))break}
+  return shuffle(out).slice(0,n);
+}
+function optHTML(o,c,dir,i){const isK=dir==="k";return `<button data-i="${i}" class="${isK?"k"+o.t:""}"><b>${i+1}</b><span>${esc(isK?o.k:o.v)}</span></button>`}
+
+/* ---------- Cartes ---------- */
+const C={deck:[],i:0};
+function buildDeck(){const p=base();C.deck=S.shuf?draw(p,p.length):p.slice().sort((a,b)=>a.cm-b.cm||(a.y??0)-(b.y??0));C.i=0}
+function showCard(){
+  const has=C.deck.length;$("stageC").hidden=!has;$("ctlC").style.visibility=has?"visible":"hidden";
+  let em=$("emptyC");if(!has){if(!em){em=document.createElement("div");em.id="emptyC";$("v-cartes").prepend(em)}em.innerHTML=emptyMsg();return}else if(em)em.remove();
+  const c=C.deck[C.i];C.dir=useDir();const inn=$("cin");inn.classList.add("nt");$("card").classList.remove("f");
+  const lab=`<div class="lab">${tag(c)}${lvl(c)}</div>`;
+  $("cf").innerHTML=lab+prompt(c,C.dir);$("cb").innerHTML=lab+full(c);
+  $("pos").textContent=(C.i+1)+" / "+C.deck.length;void inn.offsetWidth;inn.classList.remove("nt");
+}
+const flip=()=>$("card").classList.toggle("f");
+const go=d=>{if(!C.deck.length)return;C.i=(C.i+d+C.deck.length)%C.deck.length;showCard()};
+function mark(ok){const c=C.deck[C.i];if(!c)return;bump(c,ok);go(1)}
+$("card").onclick=flip;$("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
+$("good").onclick=()=>mark(true);$("bad").onclick=()=>mark(false);
+$("shuf").onclick=()=>{S.shuf=!S.shuf;save();$("shuf").textContent=S.shuf?"Ordre du cours":"Mélanger";buildDeck();showCard()};
+
+/* ---------- Quiz ---------- */
+const Q={list:[],i:0,score:0,wrong:[]};
+function newQuiz(list){Q.list=list||draw(base(),+S.qlen);Q.i=0;Q.score=0;Q.wrong=[];$("qend").hidden=true;$("qbox").hidden=false;showQ()}
+function plural(n,w){return n+" "+w+(n>1?"s":"")}
+function showQ(){
+  if(!Q.list.length){$("qp").innerHTML=emptyMsg();$("qo").innerHTML="";["qpos","qsc","qfb"].forEach(x=>$(x).textContent="");$("qnext").hidden=true;return}
+  const c=Q.list[Q.i];Q.dir=useDir();Q.opts=shuffle([c,...options(c,Q.dir)]);Q.done=false;
+  $("qpos").textContent="Question "+(Q.i+1)+" sur "+Q.list.length;$("qsc").textContent=plural(Q.score,"bonne réponse");
+  $("qp").innerHTML=`<div class="lab">${tag(c)}${lvl(c)}</div>`+prompt(c,Q.dir);
+  $("qo").innerHTML=Q.opts.map((o,i)=>optHTML(o,c,Q.dir,i)).join("");$("qfb").textContent="";$("qfb").className="fb";$("qnext").hidden=true;
+}
+function answerQ(i){
+  if(Q.done||!Q.list.length||i>=Q.opts.length)return;Q.done=true;const c=Q.list[Q.i];const ok=Q.opts[i]===c;
+  [...$("qo").children].forEach((b,j)=>{b.disabled=true;if(Q.opts[j]===c)b.classList.add("ok");else if(j===i)b.classList.add("no")});
+  bump(c,ok);if(ok)Q.score++;else Q.wrong.push(c);
+  $("qfb").className="fb "+(ok?"ok":"no");$("qfb").textContent=ok?"Exact.":"Non : "+c.k+" — "+c.v;
+  $("qsc").textContent=plural(Q.score,"bonne réponse");$("qnext").hidden=false;$("qnext").textContent=Q.i+1<Q.list.length?"Suivante":"Voir le résultat";$("qnext").focus();
+}
+function endList(arr){return arr.length?`<p><b>À revoir :</b></p><ul>${[...new Set(arr)].map(c=>`<li><b>${esc(c.k)}</b> : ${esc(c.v)}</li>`).join("")}</ul>`:""}
+function nextQ(){
+  if(Q.i+1<Q.list.length){Q.i++;showQ();return}
+  $("qbox").hidden=true;const e=$("qend");e.hidden=false;const pct=Math.round(Q.score/Q.list.length*100);
+  e.innerHTML=`<div class="big">${Q.score} / ${Q.list.length}</div><p>${pct>=90?"Excellent, presque parfait.":pct>=70?"Bien joué, encore quelques fiches à fixer.":pct>=50?"La moitié est là, on continue.":"Ces fiches-là méritent un passage par les cartes."}</p>`+endList(Q.wrong)+
+  `<div class="foot">${Q.wrong.length?`<button class="ghost" id="qerr">Refaire mes erreurs</button>`:""}<button class="primary" id="qagain">Nouveau quiz</button></div>`;
+  $("qagain").onclick=()=>newQuiz();if($("qerr"))$("qerr").onclick=()=>newQuiz(shuffle([...new Set(Q.wrong)]));
+}
+$("qo").onclick=e=>{const b=e.target.closest("button");if(b)answerQ(+b.dataset.i)};
+$("qnext").onclick=nextQ;$("qnew").onclick=()=>newQuiz();$("qlen").onchange=e=>{S.qlen=e.target.value;save();newQuiz()};
+
+/* ---------- Écrire ---------- */
+const ROMV={i:1,v:5,x:10};
+function romToInt(s){let v=0,p=0;for(const ch of s.split("").reverse()){const x=ROMV[ch];v+=x<p?-x:x;p=Math.max(p,x)}return v}
+function dateTokens(s){
+  const t=new Set();const n=norm(s).replace(/\b\d\s?e moitie\b/g," ");
+  (n.match(/\b\d{2,4}\b/g)||[]).forEach(x=>t.add("y"+(+x)));
+  (n.match(/\b([ivx]+)\s?(e|eme|er|es)\b/g)||[]).forEach(x=>t.add("c"+romToInt(x.match(/[ivx]+/)[0])));
+  (n.match(/\b(\d{1,2})\s?(e|eme|er)\b/g)||[]).forEach(x=>{t.add("c"+parseInt(x));t.delete("y"+parseInt(x))});
+  return t;
+}
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]}
+const STOP=new Set(["le","la","les","l","de","du","des","d","un","une","saint"]);
+const core=s=>norm(s.replace(/\(.*?\)/g,"")).split(" ").filter(w=>!STOP.has(w)).join(" ");
+function close(a,b){a=core(a);b=core(b);if(!a||!b)return false;return lev(a,b)<=Math.max(1,Math.floor(b.length/6))}
+function checkW(ans,c){
+  if(c.t==="d"){const want=dateTokens(c.k),got=dateTokens(ans);if(!want.size)return close(ans,c.k);
+    const wy=[...want].filter(x=>x[0]==="y"),wc=[...want].filter(x=>x[0]==="c");
+    if(wy.length)return wy.every(x=>got.has(x))&&[...got].filter(x=>x[0]==="y").length===wy.length;
+    return wc.every(x=>got.has(x))&&[...got].filter(x=>x[0]==="c").length===wc.length}
+  if(close(ans,c.k))return true;
+  const parts=c.k.split(/,| et |\/|\(|\)/).map(s=>s.trim()).filter(s=>s.length>2);
+  return parts.length>1&&parts.some(p=>close(ans,p));
+}
+const Wr={q:[],cur:null,n:0,right:0,wrong:0,retry:new Set(),fb:false,total:0,missed:[]};
+function newWrite(){Wr.q=draw(base(),20);Wr.total=Wr.q.length;Wr.n=0;Wr.right=0;Wr.wrong=0;Wr.retry=new Set();Wr.missed=[];$("wend").hidden=true;$("wbox").hidden=false;nextW()}
+function wsc(){$("wsc").textContent=plural(Wr.right,"juste")+", "+plural(Wr.wrong,"faute")}
+function nextW(){
+  Wr.fb=false;$("wok").hidden=true;$("wnext").hidden=true;$("wskip").hidden=false;$("wgo").hidden=false;$("wfb").textContent="";$("wfb").className="fb";$("wi").value="";$("wi").readOnly=false;
+  if(!Wr.total){$("wp").innerHTML=emptyMsg();$("wpos").textContent="";$("wsc").textContent="";return}
+  if(!Wr.q.length)return endW();
+  Wr.cur=Wr.q.shift();const c=Wr.cur;
+  $("wpos").textContent="Fiche "+(Wr.n+1)+" · encore "+Wr.q.length+" après";wsc();
+  $("wp").innerHTML=`<div class="lab">${tag(c)}${lvl(c)}</div>`+prompt(c,"k");
+  $("wi").placeholder=c.t==="d"?"Ex. 476, 410-450, IXe…":"Ta réponse…";
+  if(S.view==="ecrire")$("wi").focus({preventScroll:true});
+}
+function resW(ok){
+  const c=Wr.cur;Wr.fb=true;Wr.n++;bump(c,ok);
+  if(ok)Wr.right++;else{Wr.wrong++;Wr.missed.push(c);if(!Wr.retry.has(c.id)){Wr.retry.add(c.id);Wr.q.splice(Math.min(Wr.q.length,3),0,c)}}
+  $("wfb").className="fb "+(ok?"ok":"no");$("wfb").textContent=(ok?"Juste : ":"Réponse : ")+c.k+(!ok&&Wr.q.includes(c)?" (elle revient dans un instant)":"");
+  wsc();$("wok").hidden=ok||!$("wi").value.trim();$("wnext").hidden=false;$("wskip").hidden=true;$("wgo").hidden=true;$("wi").readOnly=true;$("wnext").focus();
+}
+function endW(){$("wbox").hidden=true;const e=$("wend");e.hidden=false;
+  e.innerHTML=`<div class="big">${Wr.right} / ${Wr.n}</div><p>Réponses justes sur la série, erreurs reposées comprises.</p>`+(Wr.missed.length?endList(Wr.missed):"<p>Aucune erreur, chapeau.</p>")+`<div class="foot"><button class="primary" id="wagain">Nouvelle série</button></div>`;$("wagain").onclick=newWrite}
+$("wf").onsubmit=e=>{e.preventDefault();if(!Wr.cur||!Wr.total)return;if(Wr.fb){nextW();return}const v=$("wi").value.trim();if(!v)return;resW(checkW(v,Wr.cur))};
+$("wskip").onclick=()=>{if(Wr.cur&&!Wr.fb){$("wi").value="";resW(false)}};$("wnext").onclick=nextW;
+$("wok").onclick=()=>{const c=Wr.cur;Wr.wrong--;Wr.right++;LV[c.id]=Math.min(5,(LV[c.id]||1)+1);Wr.missed=Wr.missed.filter(x=>x!==c);const j=Wr.q.indexOf(c);if(j>=0)Wr.q.splice(j,1);save();stats();$("wok").hidden=true;$("wfb").className="fb ok";$("wfb").textContent="Compté juste : "+c.k;wsc();$("wnext").focus()};
+
+/* ---------- Associer ---------- */
+const A={tiles:[],sel:null,left:0,t0:0,timer:0};
+const fmt=ms=>(ms/1000).toFixed(1).replace(".",",")+" s";
+const short=s=>s.length>95?s.slice(0,92).replace(/\s\S*$/,"")+"…":s;
+function newMatch(){
+  clearInterval(A.timer);A.t0=0;A.sel=null;$("mt").textContent="0,0 s";$("mend").hidden=true;
+  const ks=new Set(),vs=new Set(),pk=[];for(const c of draw(base(),400)){if(pk.length>=6)break;if(ks.has(norm(c.k))||vs.has(norm(c.v)))continue;ks.add(norm(c.k));vs.add(norm(c.v));pk.push(c)}
+  $("mb").textContent=REC.match?"Record : "+fmt(REC.match):"";
+  if(pk.length<2){$("mg").innerHTML=emptyMsg();return}
+  A.left=pk.length;A.pk=pk;A.tiles=shuffle(pk.flatMap(c=>[{c,s:"k",x:c.k},{c,s:"v",x:short(c.v)}]));
+  $("mg").innerHTML=A.tiles.map((t,i)=>`<button data-i="${i}" class="${t.s==="k"?"k"+t.c.t:""}">${esc(t.x)}</button>`).join("");
+}
+$("mg").onclick=e=>{
+  const b=e.target.closest("button[data-i]");if(!b||b.classList.contains("gone"))return;
+  if(!A.t0){A.t0=Date.now();A.timer=setInterval(()=>$("mt").textContent=fmt(Date.now()-A.t0),100)}
+  const i=+b.dataset.i;if(A.sel===null){A.sel=i;b.classList.add("sel");return}
+  const a=$("mg").querySelector(`[data-i="${A.sel}"]`);if(A.sel===i){a.classList.remove("sel");A.sel=null;return}
+  const ta=A.tiles[A.sel],tb=A.tiles[i];a.classList.remove("sel");A.sel=null;
+  if(ta.c===tb.c&&ta.s!==tb.s){a.classList.add("gone");b.classList.add("gone");A.left--;
+    if(!A.left){clearInterval(A.timer);const ms=Date.now()-A.t0;$("mt").textContent=fmt(ms);const rec=!REC.match||ms<REC.match;if(rec){REC.match=ms;save()}
+      $("mb").textContent="Record : "+fmt(REC.match);const m=$("mend");m.hidden=false;m.innerHTML=`<div class="big">${fmt(ms)}</div><p>Tout est relié.${rec?" Nouveau record !":""}</p><div class="foot"><button class="primary" id="magain">Rejouer</button></div>`;$("magain").onclick=newMatch}
+  }else{a.classList.add("bad");b.classList.add("bad");setTimeout(()=>{a.classList.remove("bad");b.classList.remove("bad")},450)}
+};
+$("mnew").onclick=newMatch;
+
+/* ---------- Frise ---------- */
+const F={items:[],order:[],done:false,streak:0};
+function newFrise(){
+  let pool=base().filter(c=>c.t==="d"&&c.yx);if(pool.length<5)pool=CARDS.filter(c=>c.t==="d"&&c.yx&&(!S.cms.length||S.cms.includes(c.cm)));if(pool.length<5)pool=CARDS.filter(c=>c.t==="d"&&c.yx);
+  const out=[];for(const c of draw(pool,pool.length)){if(out.length>=5)break;if(out.some(o=>Math.abs(o.y-c.y)<8||norm(o.v)===norm(c.v)))continue;out.push(c)}
+  F.items=shuffle(out);F.order=[];F.done=false;$("rope").hidden=true;$("ffb").textContent="";$("ffb").className="fb";$("fnext").hidden=true;$("fgo").hidden=false;$("fundo").hidden=false;drawFrise();
+  $("fsc").textContent=F.streak?"Série : "+F.streak+" frise"+(F.streak>1?"s":"")+" parfaite"+(F.streak>1?"s":""):(REC.frise?"Record : "+REC.frise+" d'affilée":"");
+}
+function drawFrise(){
+  $("fr").innerHTML=F.items.map((c,i)=>{const r=F.order.indexOf(i);return `<button data-i="${i}" class="${r>=0?"on":""}"><span class="n">${r>=0?r+1:""}</span><span>${esc(c.v)}<br><small class="tag">CM ${c.cm}</small></span></button>`}).join("");
+  $("fgo").disabled=F.order.length<F.items.length;
+}
+$("fr").onclick=e=>{if(F.done)return;const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i;const r=F.order.indexOf(i);if(r>=0)F.order.splice(r,1);else F.order.push(i);drawFrise()};
+$("fundo").onclick=()=>{if(!F.done){F.order.pop();drawFrise()}};
+$("fgo").onclick=()=>{
+  F.done=true;const sorted=F.items.slice().sort((a,b)=>a.y-b.y);let good=0;
+  const btns=[...$("fr").children];
+  F.order.forEach((idx,rank)=>{const c=F.items[idx];const ok=sorted[rank]===c||sorted[rank].y===c.y;if(ok)good++;bump(c,ok);const b=btns[idx];b.classList.add(ok?"ok":"no");b.insertAdjacentHTML("beforeend",`<span class="dd">${esc(c.k)}</span>`)});
+  // réordonner visuellement dans l'ordre chronologique
+  const fr=$("fr");sorted.forEach(c=>fr.appendChild(btns[F.items.indexOf(c)]));
+  const perfect=good===F.items.length;F.streak=perfect?F.streak+1:0;if(F.streak>(REC.frise||0)){REC.frise=F.streak;save()}
+  $("ffb").className="fb "+(perfect?"ok":"no");$("ffb").textContent=perfect?"Frise parfaite !":good+" sur "+F.items.length+" à la bonne place. Voici l'ordre chronologique.";
+  $("rope").hidden=false;$("rope").innerHTML=`<span style="left:0">${esc(sorted[0].k)}</span><span style="right:0">${esc(sorted.at(-1).k)}</span>`;
+  $("fgo").hidden=true;$("fundo").hidden=true;$("fnext").hidden=false;$("fnext").focus();
+};
+$("fnext").onclick=newFrise;
+
+/* ---------- Qui suis-je ---------- */
+const QS={list:[],i:0,score:0,clue:1,done:false,miss:[]};
+function quiPool(){let p=base().filter(c=>c.t==="p");if(p.length<4)p=CARDS.filter(c=>c.t==="p"&&(!S.cms.length||S.cms.includes(c.cm)));if(p.length<4)p=CARDS.filter(c=>c.t==="p");return p}
+function newQui(){const p=quiPool();const seen=new Set();QS.list=draw(p,p.length).filter(c=>!seen.has(c.k)&&seen.add(c.k)).slice(0,10);QS.i=0;QS.score=0;QS.miss=[];$("send").hidden=true;$("sbox").hidden=false;showS()}
+function clues(c){return [`Je suis dans le CM ${c.cm} · ${CMT[c.cm]}`,c.sub||"(pas d'autre indice de date ou de rôle)",c.v]}
+function showS(){
+  const c=QS.list[QS.i];QS.clue=1;QS.done=false;
+  const others=shuffle(CARDS.filter(x=>x.t==="p"&&x.k!==c.k)).sort((a,b)=>(b.cm===c.cm)-(a.cm===c.cm));const opts=[c];for(const o of others){if(opts.length>=4)break;if(!opts.some(x=>x.k===o.k))opts.push(o)}
+  QS.opts=shuffle(opts);$("so").innerHTML=QS.opts.map((o,i)=>`<button data-i="${i}" class="kp"><b>${i+1}</b><span>${esc(o.k)}</span></button>`).join("");
+  $("spos").textContent="Personnage "+(QS.i+1)+" sur "+QS.list.length;$("ssc").textContent=plural(QS.score,"point");$("sfb").textContent="";$("sfb").className="fb";$("snext").hidden=true;drawClues();
+}
+function drawClues(){const c=QS.list[QS.i];const cl=clues(c);
+  $("scl").innerHTML=cl.map((t,i)=>`<div class="clue ${i<QS.clue||QS.done?"":"hid"}"><span class="num">${["I","II","III"][i]}</span><span>${i<QS.clue||QS.done?esc(t):"Indice caché"}</span></div>`).join("");
+  $("spts").textContent=QS.done?"":"Vaut "+plural(4-QS.clue,"point");$("smore").hidden=QS.clue>=3||QS.done}
+$("smore").onclick=()=>{if(QS.clue<3){QS.clue++;drawClues()}};
+function answerS(i){if(QS.done)return;QS.done=true;const c=QS.list[QS.i];const ok=QS.opts[i].k===c.k;
+  [...$("so").children].forEach((b,j)=>{b.disabled=true;if(QS.opts[j].k===c.k)b.classList.add("ok");else if(j===i)b.classList.add("no")});
+  const g=ok?4-QS.clue:0;QS.score+=g;bump(c,ok);if(!ok)QS.miss.push(c);drawClues();
+  $("sfb").className="fb "+(ok?"ok":"no");$("sfb").textContent=ok?`Bravo, +${plural(g,"point")} : c'est ${c.k}.`:`C'était ${c.k}.`;$("ssc").textContent=plural(QS.score,"point");
+  $("snext").hidden=false;$("snext").textContent=QS.i+1<QS.list.length?"Suivant":"Voir le résultat";$("snext").focus()}
+$("so").onclick=e=>{const b=e.target.closest("button");if(b)answerS(+b.dataset.i)};
+$("snext").onclick=()=>{if(QS.i+1<QS.list.length){QS.i++;showS();return}
+  $("sbox").hidden=true;const e=$("send");e.hidden=false;const max=QS.list.length*3;const rec=QS.score>(REC.qui||0);if(rec){REC.qui=QS.score;save()}
+  e.innerHTML=`<div class="big">${QS.score} / ${max}</div><p>${rec?"Nouveau record !":"Record : "+(REC.qui||0)+" points."} Trouver dès le premier indice rapporte 3 points.</p>`+endList(QS.miss)+`<div class="foot"><button class="primary" id="sagain">Rejouer</button></div>`;$("sagain").onclick=newQui};
+
+/* ---------- Chrono vrai / faux ---------- */
+const CH={t:0,score:0,streak:0,cur:null,truth:false,timer:0,miss:[],n:0};
+function chronoNext(){
+  const p=base();const c=pick(p.length?p:CARDS);CH.cur=c;CH.truth=Math.random()<.5;let shown=c.v;
+  if(!CH.truth){const o=CARDS.filter(x=>sameFam(x,c)&&x.k!==c.k&&norm(x.v)!==norm(c.v));if(o.length)shown=pick(o).v;else CH.truth=true}
+  CH.shown=shown;$("cq").innerHTML=`<div class="lab">${tag(c)}<span></span></div>`+kH(c)+`<p class="v">${esc(shown)}</p>`;
+}
+function chronoStart(){$("cstart").hidden=true;$("cend").hidden=true;$("cbox").hidden=false;CH.t=60;CH.score=0;CH.streak=0;CH.miss=[];CH.n=0;upChrono();chronoNext();
+  clearInterval(CH.timer);const t0=Date.now();CH.timer=setInterval(()=>{CH.t=Math.max(0,60-(Date.now()-t0)/1000);upChrono();if(CH.t<=0)chronoEnd()},100)}
+const mult=()=>1+Math.floor(CH.streak/4);
+function upChrono(){$("ctime").textContent=Math.ceil(CH.t);$("ctime").classList.toggle("low",CH.t<10);$("cscore").innerHTML=`<b>${CH.score}</b> pts`;$("ccombo").textContent=CH.streak>=4?"Multiplicateur ×"+mult():CH.streak?"Série : "+CH.streak:""}
+function chronoAns(v){if($("cbox").hidden||CH.t<=0)return;const ok=v===CH.truth;CH.n++;const q=$("cq");q.classList.remove("flash-ok","flash-no");void q.offsetWidth;q.classList.add(ok?"flash-ok":"flash-no");
+  if(ok){CH.score+=mult();CH.streak++}else{CH.streak=0;CH.miss.push(CH.cur)}bump(CH.cur,ok);upChrono();chronoNext()}
+function chronoEnd(){clearInterval(CH.timer);$("cbox").hidden=true;const e=$("cend");e.hidden=false;const rec=CH.score>(REC.chrono||0);if(rec){REC.chrono=CH.score;save()}
+  e.innerHTML=`<div class="big">${CH.score} points</div><p>${CH.n} réponses, ${CH.n-CH.miss.length} justes. ${rec?"Nouveau record !":"Record : "+REC.chrono+" points."}</p>`+endList(CH.miss)+`<div class="foot"><button class="primary" id="cagain">Relancer</button></div>`;$("cagain").onclick=chronoStart;$("crec").textContent=REC.chrono?"Record : "+REC.chrono+" points":""}
+$("cgo").onclick=chronoStart;$("cf0").onclick=()=>chronoAns(false);$("cv1").onclick=()=>chronoAns(true);
+
+/* ---------- Donjon ---------- */
+const MON={1:["Le Fantôme de Bussi","B"],2:["Le Spectre d'Odoacre","O"],3:["L'Usurpateur barbare","U"],4:["Le Gardien du castrum","G"],5:["L'Hydre des parentèles","H"],6:["La Peste de Justinien","P"],7:["Le Simoniaque","S"],8:["Le Copiste maudit","C"],9:["Le Golem de Barbegal","G"],0:["Le Dragon du haut Moyen Âge","D"]};
+const ROMN=["","I","II","III","IV","V","VI","VII","VIII","IX"];
+const DG={};let WON={};try{WON=JSON.parse(localStorage.getItem(KEY+"-won")||"{}")}catch(e){}
+function drawMap(){
+  $("dmap").hidden=false;$("dfight").hidden=true;$("dend").hidden=true;
+  const won=n=>WON[n]?" won":"";
+  $("map").innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button class="floor${won(n)}" data-f="${n}"><span class="ini${ROMN[n].length>=4?" l4":ROMN[n].length>=3?" l3":""}">${ROMN[n]}</span><span class="mn">${MON[n][0]}</span><span class="cm">CM ${n} · ${esc(CMT[n])}</span></button>`).join("")+
+  `<button class="floor boss${won(0)}" data-f="0"><span class="ini">${MON[0][1]}</span><div><div class="mn" style="font-size:18px">${MON[0][0]}</div><div class="cm">Le boss final : questions des neuf CM, 16 points de vie, 5 cœurs.${Object.keys(WON).filter(k=>k!=="0").length<9?" Conseil : bats d'abord quelques étages.":""}</div></div></button>`;
+}
+$("map").onclick=e=>{const b=e.target.closest("[data-f]");if(b)startFight(+b.dataset.f)};
+function startFight(f){
+  DG.f=f;DG.max=f?8:16;DG.hp=DG.max;DG.hearts=f?3:5;DG.maxh=DG.hearts;DG.miss=[];DG.n=0;
+  const p=f?CARDS.filter(c=>c.cm===f):CARDS;DG.deck=draw(p,p.length);
+  $("dmap").hidden=true;$("dend").hidden=true;$("dfight").hidden=false;$("dini").textContent=f?ROMN[f]:"D";$("dini").className="ini"+(f&&ROMN[f].length>=4?" l4":f&&ROMN[f].length>=3?" l3":"");$("dname").textContent=MON[f][0];upFight();nextD();
+}
+function upFight(){$("dhp").style.width=(DG.hp/DG.max*100)+"%";$("dhpn").textContent=DG.hp+" / "+DG.max+" PV";$("dhearts").innerHTML=Array.from({length:DG.maxh},(_,i)=>`<span class="${i<DG.hearts?"":"lost"}">♥</span>`).join("")}
+function nextD(){
+  if(!DG.deck.length){const p=DG.f?CARDS.filter(c=>c.cm===DG.f):CARDS;DG.deck=draw(p,p.length)}
+  const c=DG.deck.shift();DG.cur=c;DG.dir=Math.random()<.6?"k":"v";DG.opts=shuffle([c,...options(c,DG.dir)]);DG.done=false;DG.t0=Date.now();
+  $("dq").innerHTML=`<div class="lab">${tag(c)}${lvl(c)}</div>`+prompt(c,DG.dir);$("do").innerHTML=DG.opts.map((o,i)=>optHTML(o,c,DG.dir,i)).join("");$("dfb").textContent="";$("dfb").className="fb";$("dnext").hidden=true;
+}
+function answerD(i){
+  if(DG.done||i>=DG.opts.length)return;DG.done=true;DG.n++;const c=DG.cur;const ok=DG.opts[i]===c;const fast=Date.now()-DG.t0<6000;
+  [...$("do").children].forEach((b,j)=>{b.disabled=true;if(DG.opts[j]===c)b.classList.add("ok");else if(j===i)b.classList.add("no")});bump(c,ok);
+  if(ok){const dmg=fast?2:1;DG.hp=Math.max(0,DG.hp-dmg);const ini=$("dini");ini.classList.remove("hit");void ini.offsetWidth;ini.classList.add("hit");
+    $("dfb").className="fb ok";$("dfb").innerHTML=fast?`<span class="crit">Coup critique !</span> −2 PV`:"Touché ! −1 PV"}
+  else{DG.hearts--;DG.miss.push(c);$("dfb").className="fb no";$("dfb").textContent="Aïe, tu perds un cœur. Réponse : "+c.k+" — "+c.v}
+  upFight();
+  if(DG.hp<=0){setTimeout(endFight,700);return}
+  if(DG.hearts<=0){$("dnext").hidden=false;$("dnext").textContent="Voir le résultat";$("dnext").onclick=endFight;$("dnext").focus();return}
+  if(ok)setTimeout(()=>{if(DG.done&&!$("dfight").hidden&&DG.cur===c)nextD()},800);
+  else{$("dnext").hidden=false;$("dnext").textContent="Continuer";$("dnext").onclick=nextD;$("dnext").focus()}
+}
+function endFight(){
+  if($("dfight").hidden)return;$("dfight").hidden=true;const e=$("dend");e.hidden=false;const win=DG.hp<=0;
+  if(win){WON[DG.f]=Math.max(WON[DG.f]||0,DG.hearts);try{localStorage.setItem(KEY+"-won",JSON.stringify(WON))}catch(x){}}
+  e.innerHTML=win?`<div class="big">Victoire !</div><p>${esc(MON[DG.f][0])} est vaincu en ${DG.n} questions, avec ${plural(DG.hearts,"cœur")} restant${DG.hearts>1?"s":""}.</p>`:`<div class="big">Tombé au combat</div><p>${esc(MON[DG.f][0])} garde l'étage. Revois ces fiches, puis retente ta chance.</p>`;
+  e.innerHTML+=endList(DG.miss)+`<div class="foot"><button class="ghost" id="dmapb">Retour au donjon</button><button class="primary" id="dagain">${win?"Rejouer cet étage":"Réessayer"}</button></div>`;
+  $("dmapb").onclick=drawMap;$("dagain").onclick=()=>startFight(DG.f);
+}
+$("do").onclick=e=>{const b=e.target.closest("button");if(b)answerD(+b.dataset.i)};
+$("dflee").onclick=drawMap;
+
+/* ---------- Liste ---------- */
+function drawList(){
+  const q=norm($("ls").value.trim());const rows=base().filter(c=>!q||norm(c.k+" "+c.v+" "+(c.sub||"")).includes(q)).sort((a,b)=>a.cm-b.cm||"pldnr".indexOf(a.t)-"pldnr".indexOf(b.t)||(a.y??0)-(b.y??0));
+  let g=0,h="";for(const c of rows){if(c.cm!==g){g=c.cm;h+=`<tr class="grp"><th colspan="3">CM ${g} · ${esc(CMT[g])}</th></tr>`}
+    h+=`<tr><td class="kk ${c.t}">${esc(c.k)}</td><td>${esc(c.v)}${c.sub?`<small>${esc(c.sub)}</small>`:""}</td><td class="tt"><span class="tag t-${c.t}"><b>${TYN[c.t]}</b></span><br>${lvl(c)}</td></tr>`}
+  $("lt").innerHTML=h||`<tr><td>${q?"Rien ne correspond à cette recherche.":emptyMsg()}</td></tr>`;
+}
+$("ls").oninput=drawList;
+let armed=false;$("lreset").onclick=e=>{if(!armed){armed=true;e.target.textContent="Confirmer : tout effacer";setTimeout(()=>{armed=false;e.target.textContent="Remettre la progression à zéro"},4000);return}
+  LV={};REC={};WON={};save();try{localStorage.removeItem(KEY+"-won")}catch(x){}armed=false;e.target.textContent="Progression remise à zéro";stats();drawList()};
+
+/* ---------- navigation ---------- */
+const ICO={cartes:'<rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 21h11V7"/>',quiz:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>',ecrire:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',associer:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 8l8 8"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/>',frise:'<path d="M3 12h18"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/>',qui:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',chrono:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',donjon:'<path d="M4 21V8h3V5h3v3h4V5h3v3h3v13z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>',liste:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'};
+const VN={cartes:"Cartes",quiz:"Quiz",ecrire:"Écrire",associer:"Associer",frise:"Frise",qui:"Qui suis-je ?",chrono:"Chrono",donjon:"Donjon",liste:"Liste"};
+const VIEWS=Object.keys(VN);
+$("tabs").innerHTML=VIEWS.map(v=>`<a href="#${v}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[v]}</svg>${VN[v]}</a>`).join("");
+const fresh={};
+function refresh(v){({cartes:()=>{buildDeck();showCard()},quiz:()=>newQuiz(),ecrire:newWrite,associer:newMatch,frise:newFrise,qui:newQui,chrono:()=>{clearInterval(CH.timer);$("cstart").hidden=false;$("cbox").hidden=true;$("cend").hidden=true;$("crec").textContent=REC.chrono?"Record : "+REC.chrono+" points":""},donjon:drawMap,liste:drawList})[v]();fresh[v]=true}
+function setView(v){
+  if(!VIEWS.includes(v))v="cartes";if(S.view==="chrono"&&v!=="chrono"){clearInterval(CH.timer);fresh.chrono=false}
+  S.view=v;save();for(const x of VIEWS)$("v-"+x).hidden=x!==v;
+  for(const a of $("tabs").children){a.removeAttribute("aria-current");if(a.dataset.v===v){a.setAttribute("aria-current","page");a.scrollIntoView({block:"nearest",inline:"nearest"})}}
+  $("dir").classList.toggle("off",!["cartes","quiz"].includes(v));
+  document.querySelector(".opts").style.display=v==="donjon"?"none":"";
+  if(!fresh[v])refresh(v);
+}
+function drawChips(){
+  const cnt=f=>CARDS.filter(f).length;
+  $("cmChips").innerHTML=`<button class="chip" data-cm="" aria-pressed="${!S.cms.length}">Tous les CM<small>${CARDS.length}</small></button>`+[1,2,3,4,5,6,7,8,9].map(n=>`<button class="chip" data-cm="${n}" aria-pressed="${S.cms.includes(n)}" title="${esc(CMT[n])}">CM ${n}<small>${esc(CMT[n])}</small></button>`).join("");
+  const col={pl:"var(--vert)",d:"#9b2417",n:"var(--ord)",r:"#5a3a7a"};
+  $("tyChips").innerHTML=`<button class="chip" data-ty="" aria-pressed="${!S.tys.length}">Tout</button>`+Object.keys(TYF).map(t=>`<button class="chip" data-ty="${t}" aria-pressed="${S.tys.includes(t)}"><span class="dot" style="background:${col[t]}"></span>${TYF[t]}<small>${cnt(c=>tyGroup(c.t)===t)}</small></button>`).join("");
+  for(const b of $("dir").children)b.setAttribute("aria-pressed",b.dataset.d===S.dir);
+  $("smart").checked=S.smart;$("qlen").value=S.qlen;$("shuf").textContent=S.shuf?"Ordre du cours":"Mélanger";
+}
+function changed(){drawChips();stats();for(const v of VIEWS)if(v!=="donjon")fresh[v]=false;refresh(S.view)}
+$("cmChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;const n=b.dataset.cm?+b.dataset.cm:0;S.cms=!n?[]:S.cms.includes(n)?S.cms.filter(x=>x!==n):[...S.cms,n];save();changed()};
+$("tyChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;const t=b.dataset.ty;S.tys=!t?[]:S.tys.includes(t)?S.tys.filter(x=>x!==t):[...S.tys,t];save();changed()};
+$("dir").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.dir=b.dataset.d;save();drawChips();fresh.quiz=false;if(S.view==="cartes")showCard();else refresh(S.view)};
+$("smart").onchange=e=>{S.smart=e.target.checked;save();changed()};
+addEventListener("hashchange",()=>setView(location.hash.slice(1)));
+addEventListener("keydown",e=>{
+  const tg=e.target.tagName;if(tg==="INPUT"||tg==="SELECT"||tg==="TEXTAREA"||e.metaKey||e.ctrlKey||e.altKey)return;
+  const v=S.view;
+  if(v==="cartes"&&C.deck.length){if((e.key===" "||e.key==="Enter")&&tg!=="BUTTON"){e.preventDefault();flip()}else if(e.key==="ArrowRight")go(1);else if(e.key==="ArrowLeft")go(-1);else if(e.key==="1")mark(false);else if(e.key==="2")mark(true)}
+  else if(v==="quiz"){if(/^[1-4]$/.test(e.key))answerQ(+e.key-1);else if(e.key==="Enter"&&Q.done&&tg!=="BUTTON"){e.preventDefault();nextQ()}}
+  else if(v==="qui"){if(/^[1-4]$/.test(e.key))answerS(+e.key-1)}
+  else if(v==="donjon"&&!$("dfight").hidden){if(/^[1-4]$/.test(e.key))answerD(+e.key-1)}
+  else if(v==="chrono"&&!$("cbox").hidden){if(e.key==="ArrowLeft"){e.preventDefault();chronoAns(false)}else if(e.key==="ArrowRight"){e.preventDefault();chronoAns(true)}}
+});
+drawChips();stats();setView(location.hash.slice(1)||S.view);
+}
+</script>
+</body>
+</html>
